@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">FuriLens</string>
+    <string name="app_subtitle">Offline Kanji Furigana Overlay for Japanese Games</string>
+    <string name="notification_channel_name">FuriLens Overlay</string>
+    <string name="notification_title">FuriLens is active</string>
+    <string name="notification_text">Tap the floating bubble to scan kanji, or toggle Auto mode.</string>
+    <string name="action_scan">Scan Now</string>
+    <string name="action_toggle_auto">Toggle Auto</string>
+    <string name="action_stop">Stop</string>
+</resources>
