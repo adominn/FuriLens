@@ -1,0 +1,187 @@
+package com.furigana.overlay
+
+import android.accessibilityservice.AccessibilityService
+import android.app.KeyguardManager
+import android.content.Context
+import android.graphics.Bitmap
+import android.os.Build
+import android.os.PowerManager
+import android.os.SystemClock
+import android.util.Log
+import android.view.Display
+import android.view.accessibility.AccessibilityEvent
+import androidx.annotation.RequiresApi
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.withContext
+import java.util.concurrent.Executors
+import kotlin.coroutines.resume
+import kotlin.math.roundToInt
+
+/**
+ * Persistent screen-capture backend using Android 11+ AccessibilityService.takeScreenshot().
+ *
+ * Unlike MediaProjection, this permission survives locking/unlocking the phone, app switches,
+ * rotation, and reboots — with zero "Start casting / Entire screen" popups.
+ */
+class FuriLensAccessibilityService : AccessibilityService() {
+
+    companion object {
+        private const val TAG = "FuriLensA11y"
+        private const val MIN_SHOT_INTERVAL_MS = 380L
+
+        @Volatile
+        var instance: FuriLensAccessibilityService? = null
+            private set
+
+        @Volatile
+        var onWindowEventCallback: ((packageName: String?) -> Unit)? = null
+
+        val isEnabled: Boolean
+            get() = instance != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
+    }
+
+    private val screenshotExecutor = Executors.newSingleThreadExecutor()
+    private val shotMutex = Mutex()
+    private var lastShotMs = 0L
+
+    override fun onServiceConnected() {
+        super.onServiceConnected()
+        instance = this
+        Log.i(TAG, "FuriLensAccessibilityService connected (persistent mode ready)")
+    }
+
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        if (event == null) return
+        if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED ||
+            event.eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED
+        ) {
+            onWindowEventCallback?.invoke(event.packageName?.toString())
+        }
+    }
+
+    override fun onInterrupt() {
+        // Nothing to clean up on interrupt
+    }
+
+    override fun onDestroy() {
+        if (instance === this) {
+            instance = null
+        }
+        onWindowEventCallback = null
+        screenshotExecutor.shutdownNow()
+        super.onDestroy()
+    }
+
+    private fun isScreenUnlockedAndAwake(): Boolean {
+        val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager
+        val km = getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
+        val interactive = pm?.isInteractive ?: true
+        val locked = km?.isKeyguardLocked ?: false
+        return interactive && !locked
+    }
+
+    /**
+     * Captures a full-screen ARGB_8888 Bitmap scaled cleanly to max 1080px short-side
+     * (preserving exact coordinate scale factors back to full display pixels).
+     * Automatically respects Android's ~333ms takeScreenshot() rate limit and skips while locked.
+     */
+    suspend fun captureScreenFrame(): CapturedFrame? = withContext(Dispatchers.Default) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return@withContext null
+        if (!isScreenUnlockedAndAwake()) return@withContext null
+
+        shotMutex.lock()
+        try {
+            val now = SystemClock.uptimeMillis()
+            val waitMs = MIN_SHOT_INTERVAL_MS - (now - lastShotMs)
+            if (waitMs > 0) delay(waitMs)
+            if (!isScreenUnlockedAndAwake()) return@withContext null
+
+            var result = requestScreenshotOnce()
+            if (result == null) {
+                // Brief single retry if Android reported INTERVAL_TIME_SHORT
+                delay(380)
+                if (isScreenUnlockedAndAwake()) {
+                    result = requestScreenshotOnce()
+                }
+            }
+            lastShotMs = SystemClock.uptimeMillis()
+            result
+        } finally {
+            shotMutex.unlock()
+        }
+    }
+
+    @RequiresApi(Build.VERSION_CODES.R)
+    private suspend fun requestScreenshotOnce(): CapturedFrame? =
+        suspendCancellableCoroutine { cont ->
+            try {
+                takeScreenshot(
+                    Display.DEFAULT_DISPLAY,
+                    screenshotExecutor,
+                    object : TakeScreenshotCallback {
+                        override fun onSuccess(screenshot: ScreenshotResult) {
+                            val frame = convertScreenshotResult(screenshot)
+                            if (cont.isActive) cont.resume(frame)
+                        }
+
+                        override fun onFailure(errorCode: Int) {
+                            Log.w(TAG, "takeScreenshot failed with errorCode=$errorCode")
+                            if (cont.isActive) cont.resume(null)
+                        }
+                    }
+                )
+            } catch (e: Exception) {
+                Log.e(TAG, "takeScreenshot exception", e)
+                if (cont.isActive) cont.resume(null)
+            }
+        }
+
+    @RequiresApi(Build.VERSION_CODES.R)
+    private fun convertScreenshotResult(screenshot: ScreenshotResult): CapturedFrame? {
+        val hardwareBuffer = screenshot.hardwareBuffer
+        return try {
+            val hwBitmap = Bitmap.wrapHardwareBuffer(hardwareBuffer, screenshot.colorSpace)
+                ?: return null
+            val swBitmap = try {
+                hwBitmap.copy(Bitmap.Config.ARGB_8888, false)
+            } finally {
+                hwBitmap.recycle()
+            } ?: return null
+
+            val origW = swBitmap.width
+            val origH = swBitmap.height
+            if (origW <= 0 || origH <= 0) {
+                swBitmap.recycle()
+                return null
+            }
+
+            // Cap shorter side at 1080px for fast, razor-sharp ML Kit OCR
+            val maxShortSide = 1080
+            val shortSide = minOf(origW, origH)
+            if (shortSide > maxShortSide) {
+                val scale = maxShortSide.toFloat() / shortSide.toFloat()
+                val targetW = (origW * scale).roundToInt().coerceAtLeast(1)
+                val targetH = (origH * scale).roundToInt().coerceAtLeast(1)
+                val scaled = Bitmap.createScaledBitmap(swBitmap, targetW, targetH, true)
+                swBitmap.recycle()
+                CapturedFrame(
+                    bitmap = scaled,
+                    scaleX = origW.toFloat() / targetW.toFloat(),
+                    scaleY = origH.toFloat() / targetH.toFloat()
+                )
+            } else {
+                CapturedFrame(bitmap = swBitmap, scaleX = 1f, scaleY = 1f)
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to convert HardwareBuffer screenshot", e)
+            null
+        } finally {
+            try {
+                hardwareBuffer.close()
+            } catch (_: Exception) {}
+        }
+    }
+}

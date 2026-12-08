@@ -67,6 +67,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tvServiceBadge: TextView
     private lateinit var cardPermissionBanner: View
     private lateinit var btnGrantOverlayBanner: MaterialButton
+    private lateinit var cardAccessibilityBanner: View
+    private lateinit var btnEnableA11yBanner: MaterialButton
     private lateinit var btnToggleService: MaterialButton
     private lateinit var tvMasteryPct: TextView
     private lateinit var progressMastery: LinearProgressIndicator
@@ -85,6 +87,8 @@ class MainActivity : AppCompatActivity() {
     // Settings views
     private lateinit var tvOverlayStatus: TextView
     private lateinit var btnGrantOverlay: MaterialButton
+    private lateinit var tvA11yStatus: TextView
+    private lateinit var btnEnableA11y: MaterialButton
     private lateinit var tvDictStatus: TextView
     private lateinit var tvPreviewRuby: TextView
     private lateinit var tvFontSizeLabel: TextView
@@ -184,6 +188,8 @@ class MainActivity : AppCompatActivity() {
         tvServiceBadge = findViewById(R.id.tvServiceBadge)
         cardPermissionBanner = findViewById(R.id.cardPermissionBanner)
         btnGrantOverlayBanner = findViewById(R.id.btnGrantOverlayBanner)
+        cardAccessibilityBanner = findViewById(R.id.cardAccessibilityBanner)
+        btnEnableA11yBanner = findViewById(R.id.btnEnableA11yBanner)
         btnToggleService = findViewById(R.id.btnToggleService)
         tvMasteryPct = findViewById(R.id.tvMasteryPct)
         progressMastery = findViewById(R.id.progressMastery)
@@ -202,6 +208,8 @@ class MainActivity : AppCompatActivity() {
         // Settings
         tvOverlayStatus = findViewById(R.id.tvOverlayStatus)
         btnGrantOverlay = findViewById(R.id.btnGrantOverlay)
+        tvA11yStatus = findViewById(R.id.tvA11yStatus)
+        btnEnableA11y = findViewById(R.id.btnEnableA11y)
         tvDictStatus = findViewById(R.id.tvDictStatus)
         tvPreviewRuby = findViewById(R.id.tvPreviewRuby)
         tvFontSizeLabel = findViewById(R.id.tvFontSizeLabel)
@@ -305,6 +313,17 @@ class MainActivity : AppCompatActivity() {
         }
         btnGrantOverlay.setOnClickListener(openOverlaySettings)
         btnGrantOverlayBanner.setOnClickListener(openOverlaySettings)
+
+        val openA11ySettings = View.OnClickListener {
+            Toast.makeText(
+                this,
+                "Open 'Installed apps' -> tap FuriLens -> turn ON",
+                Toast.LENGTH_LONG
+            ).show()
+            startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+        }
+        btnEnableA11y.setOnClickListener(openA11ySettings)
+        btnEnableA11yBanner.setOnClickListener(openA11ySettings)
 
         btnViewAllWords.setOnClickListener {
             bottomNav.selectedItemId = R.id.nav_vocab
@@ -710,7 +729,11 @@ class MainActivity : AppCompatActivity() {
 
     private fun refreshUiState() {
         val hasOverlay = Settings.canDrawOverlays(this)
+        val hasA11y = FuriLensAccessibilityService.isEnabled
+        val supportsA11yShot = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
+
         cardPermissionBanner.visibility = if (hasOverlay) View.GONE else View.VISIBLE
+        cardAccessibilityBanner.visibility = if (hasOverlay && supportsA11yShot && !hasA11y) View.VISIBLE else View.GONE
 
         if (hasOverlay) {
             tvOverlayStatus.text = "Overlay permission: Granted"
@@ -724,15 +747,27 @@ class MainActivity : AppCompatActivity() {
             btnGrantOverlay.text = "Grant"
         }
 
+        if (hasA11y) {
+            tvA11yStatus.text = "Persistent mode (screen-lock safe): Enabled"
+            tvA11yStatus.setTextColor(ContextCompat.getColor(this, R.color.accent_emerald))
+            btnEnableA11y.isEnabled = false
+            btnEnableA11y.text = "Active"
+        } else {
+            tvA11yStatus.text = "Persistent mode (screen-lock safe): Off"
+            tvA11yStatus.setTextColor(ContextCompat.getColor(this, R.color.text_secondary))
+            btnEnableA11y.isEnabled = supportsA11yShot
+            btnEnableA11y.text = if (supportsA11yShot) "Enable" else "Android 11+"
+        }
+
         if (OverlayService.isHealthy()) {
-            tvServiceBadge.text = "● Active"
+            tvServiceBadge.text = if (OverlayService.isPersistentModeActive()) "● Persistent" else "● Active"
             tvServiceBadge.setTextColor(ContextCompat.getColor(this, R.color.accent_emerald))
             btnToggleService.text = "Stop Furigana Overlay"
             btnToggleService.setBackgroundColor(ContextCompat.getColor(this, R.color.accent_rose))
         } else {
             tvServiceBadge.text = "○ Standby"
             tvServiceBadge.setTextColor(ContextCompat.getColor(this, R.color.text_secondary))
-            btnToggleService.text = "Start Furigana Overlay"
+            btnToggleService.text = if (hasA11y) "Start Persistent Overlay" else "Start Furigana Overlay"
             btnToggleService.setBackgroundColor(ContextCompat.getColor(this, R.color.accent_cyan))
         }
     }
@@ -759,6 +794,17 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun launchScreenCaptureConsent() {
+        // If Persistent Accessibility Mode is enabled, start immediately with ZERO casting popup!
+        if (FuriLensAccessibilityService.isEnabled) {
+            val serviceIntent = Intent(this, OverlayService::class.java).apply {
+                action = OverlayService.ACTION_START_ACCESSIBILITY
+            }
+            ContextCompat.startForegroundService(this, serviceIntent)
+            btnToggleService.postDelayed({ refreshUiState() }, 250)
+            Toast.makeText(this, "Persistent FuriLens active! Survives screen lock.", Toast.LENGTH_SHORT).show()
+            return
+        }
+
         val mpm = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
         screenCaptureLauncher.launch(mpm.createScreenCaptureIntent())
     }

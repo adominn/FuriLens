@@ -8,4 +8,5 @@
     <string name="action_scan">Scan Now</string>
     <string name="action_toggle_auto">Toggle Auto</string>
     <string name="action_stop">Stop</string>
+    <string name="accessibility_service_description">Allows FuriLens to capture screen frames for offline Japanese kanji furigana overlays without expiring when you lock your phone.</string>
 </resources>
