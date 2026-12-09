@@ -8,6 +8,9 @@ import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Typeface
+import android.text.Layout
+import android.text.StaticLayout
+import android.text.TextPaint
 import android.util.TypedValue
 import android.view.MotionEvent
 import android.view.View
@@ -29,6 +32,7 @@ import kotlin.math.min
 class FuriganaOverlayView(context: Context) : View(context) {
 
     private var items: List<FuriganaItem> = emptyList()
+    private var translatedBlocks: List<TranslatedBlock> = emptyList()
     private var fontScale: Float = OverlayPrefs.getFontScale(context)
     private var usePillBackdrop: Boolean = OverlayPrefs.isPillBackgroundEnabled(context)
     private var inspectMode: Boolean = false
@@ -94,6 +98,22 @@ class FuriganaOverlayView(context: Context) : View(context) {
         typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
     }
 
+    private val enCardBgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+        color = Color.argb(232, 13, 19, 32)
+    }
+
+    private val enCardBorderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 1.0f * density
+        color = Color.argb(150, 56, 189, 248)
+    }
+
+    private val enTextPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.WHITE
+        typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+    }
+
     private val placedPills = mutableListOf<RectF>()
     @Volatile
     private var lastDrawnPillsSnapshot: List<RectF> = emptyList()
@@ -116,13 +136,21 @@ class FuriganaOverlayView(context: Context) : View(context) {
     }
 
     fun setFuriganaItems(newItems: List<FuriganaItem>) {
+        translatedBlocks = emptyList()
         items = newItems
         invalidate()
     }
 
+    fun setTranslatedBlocks(newBlocks: List<TranslatedBlock>) {
+        items = emptyList()
+        translatedBlocks = newBlocks
+        invalidate()
+    }
+
     fun clearFurigana() {
-        if (items.isNotEmpty()) {
+        if (items.isNotEmpty() || translatedBlocks.isNotEmpty()) {
             items = emptyList()
+            translatedBlocks = emptyList()
             lastDrawnPillsSnapshot = emptyList()
             placedPairs.clear()
             invalidate()
@@ -143,6 +171,14 @@ class FuriganaOverlayView(context: Context) : View(context) {
         if (inspectMode && viewW > 0 && viewH > 0) {
             val inset = 2f * density
             canvas.drawRect(inset, inset, viewW - inset, viewH - inset, inspectBorderPaint)
+        }
+
+        if (translatedBlocks.isNotEmpty()) {
+            placedPills.clear()
+            placedPairs.clear()
+            drawTranslatedBlocks(canvas, viewW, viewH)
+            lastDrawnPillsSnapshot = placedPills.map { RectF(it) }
+            return
         }
 
         if (items.isEmpty()) {
@@ -366,6 +402,76 @@ class FuriganaOverlayView(context: Context) : View(context) {
             canvas.drawText(s, cx, y, textPaint)
             y += charH
         }
+    }
+
+    private fun drawTranslatedBlocks(canvas: Canvas, viewW: Float, viewH: Float) {
+        val padH = 6f * density
+        val padV = 4f * density
+        val radius = 7f * density
+        val margin = 4f * density
+
+        for (block in translatedBlocks) {
+            val text = block.translatedText.trim()
+            if (text.isEmpty()) continue
+
+            val orig = block.bounds
+            // Give short Japanese buttons/cards a comfortable minimum width for English text
+            val minW = min(viewW - margin * 2f, max(orig.width() + padH * 2f, 96f * density))
+            val targetW = min(viewW - margin * 2f, max(minW, orig.width() + padH * 2f))
+            val innerW = (targetW - padH * 2f).toInt().coerceAtLeast(32)
+
+            // Auto-fit English text size so it fits nicely inside (or cleanly covers) the Japanese box
+            val maxStartSp = (14.5f * fontScale).coerceIn(10f, 20f)
+            val minSp = 9.0f
+            var chosenSize = spToPx(maxStartSp)
+            var layout = buildStaticLayout(text, innerW, chosenSize)
+            val maxComfortableH = max(orig.height() * 1.45f, spToPx(24f))
+
+            while (layout.height + padV * 2f > maxComfortableH && chosenSize > spToPx(minSp)) {
+                chosenSize -= spToPx(1.0f)
+                layout = buildStaticLayout(text, innerW, chosenSize)
+            }
+
+            // Shrink width neatly for short single-line labels so we don't cover unnecessary area
+            val actualTextW = if (layout.lineCount == 1) {
+                min(innerW.toFloat(), layout.getLineWidth(0))
+            } else {
+                innerW.toFloat()
+            }
+            val boxW = max(orig.width() + 4f * density, actualTextW + padH * 2f)
+                .coerceAtMost(viewW - margin * 2f)
+            val boxH = max(orig.height() + 4f * density, layout.height + padV * 2f)
+                .coerceAtMost(viewH - margin * 2f)
+
+            val left = (orig.centerX() - boxW / 2f)
+                .coerceIn(margin, max(margin, viewW - boxW - margin))
+            val top = (orig.centerY() - boxH / 2f)
+                .coerceIn(margin, max(margin, viewH - boxH - margin))
+
+            val cardRect = RectF(left, top, left + boxW, top + boxH)
+            placedPills.add(cardRect)
+
+            canvas.drawRoundRect(cardRect, radius, radius, enCardBgPaint)
+            canvas.drawRoundRect(cardRect, radius, radius, enCardBorderPaint)
+
+            val textY = cardRect.top + ((cardRect.height() - layout.height) / 2f).coerceAtLeast(padV)
+            val textX = cardRect.left + padH
+            canvas.save()
+            canvas.clipRect(cardRect)
+            canvas.translate(textX, textY)
+            layout.draw(canvas)
+            canvas.restore()
+        }
+    }
+
+    private fun buildStaticLayout(text: String, widthPx: Int, textSizePx: Float): StaticLayout {
+        enTextPaint.textSize = textSizePx
+        return StaticLayout.Builder
+            .obtain(text, 0, text.length, enTextPaint, widthPx)
+            .setAlignment(Layout.Alignment.ALIGN_NORMAL)
+            .setLineSpacing(0f, 1.08f)
+            .setIncludePad(false)
+            .build()
     }
 
     private fun drawFocusZoneBrackets(canvas: Canvas, viewW: Float, viewH: Float) {

@@ -312,6 +312,38 @@ class VocabDatabase private constructor(context: Context) :
     fun setMastered(word: String, mastered: Boolean) {
         val cv = ContentValues().apply { put("mastered", if (mastered) 1 else 0) }
         writableDatabase.update(TABLE_VOCAB, cv, "word = ?", arrayOf(word))
+        if (mastered) masteredWordsCache.add(word) else masteredWordsCache.remove(word)
+    }
+
+    fun markWordsMasteredBatch(words: Collection<String>) {
+        if (words.isEmpty()) return
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            val cv = ContentValues().apply { put("mastered", 1) }
+            for (w in words) {
+                db.update(TABLE_VOCAB, cv, "word = ?", arrayOf(w))
+                masteredWordsCache.add(w)
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    fun loadMasteredWordsIntoCache(): Set<String> {
+        val set = HashSet<String>()
+        readableDatabase.rawQuery(
+            "SELECT word FROM $TABLE_VOCAB WHERE mastered = 1",
+            null
+        ).use { c ->
+            while (c.moveToNext()) {
+                set.add(c.getString(0))
+            }
+        }
+        masteredWordsCache.clear()
+        masteredWordsCache.addAll(set)
+        return set
     }
 
     fun isWordMastered(word: String): Boolean {
@@ -325,10 +357,46 @@ class VocabDatabase private constructor(context: Context) :
 
     fun deleteWord(word: String) {
         writableDatabase.delete(TABLE_VOCAB, "word = ?", arrayOf(word))
+        masteredWordsCache.remove(word)
     }
 
     fun clearAll() {
         writableDatabase.delete(TABLE_VOCAB, null, null)
+        masteredWordsCache.clear()
+    }
+
+    /**
+     * Deletes 1-character unmastered OCR noise fragments (like stray 呼, 警, 未)
+     * that are not real standalone dictionary words, while preserving learned words
+     * and real 1-kanji words like 桜, 光, 銀.
+     */
+    fun deleteNoiseEntries(isKnownWord: (String) -> Boolean): Int {
+        val db = writableDatabase
+        val candidates = mutableListOf<String>()
+        db.rawQuery(
+            "SELECT word FROM $TABLE_VOCAB WHERE mastered = 0 AND length(word) = 1",
+            null
+        ).use { c ->
+            while (c.moveToNext()) {
+                val w = c.getString(0)
+                if (!isKnownWord(w)) {
+                    candidates.add(w)
+                }
+            }
+        }
+        if (candidates.isEmpty()) return 0
+
+        var deleted = 0
+        db.beginTransaction()
+        try {
+            for (w in candidates) {
+                deleted += db.delete(TABLE_VOCAB, "word = ?", arrayOf(w))
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+        return deleted
     }
 
     /**
@@ -444,8 +512,12 @@ class VocabDatabase private constructor(context: Context) :
         private const val TABLE_CUSTOM_READINGS = "custom_readings"
 
         private val customReadingsCache = java.util.concurrent.ConcurrentHashMap<String, String>()
+        private val masteredWordsCache: MutableSet<String> =
+            java.util.concurrent.ConcurrentHashMap.newKeySet()
 
         fun getCachedCustomReading(word: String): String? = customReadingsCache[word]
+
+        fun isWordMasteredCached(word: String): Boolean = masteredWordsCache.contains(word)
 
         @Volatile
         private var instance: VocabDatabase? = null

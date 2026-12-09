@@ -24,15 +24,20 @@ class FloatingBubbleView(
     private val onClearLongPressed: () -> Unit,
     private val onAutoToggled: () -> Unit,
     private val onPeekToggled: () -> Unit,
-    private val onDragBy: (dx: Int, dy: Int) -> Unit
+    private val onEnglishToggled: () -> Unit = {},
+    private val onDragStart: () -> Unit = {},
+    private val onDragBy: (dx: Int, dy: Int, rawX: Float, rawY: Float) -> Unit,
+    private val onDragEnd: (rawX: Float, rawY: Float) -> Unit = { _, _ -> }
 ) : LinearLayout(context) {
 
     private val density = context.resources.displayMetrics.density
     private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
+    private var dimmedForInactiveApp = false
 
     private val scanButton: TextView
     private val autoBadge: TextView
     private val peekBadge: TextView
+    private val enBadge: TextView
 
     private val scanBg = GradientDrawable().apply {
         shape = GradientDrawable.OVAL
@@ -48,6 +53,13 @@ class FloatingBubbleView(
     }
 
     private val peekBg = GradientDrawable().apply {
+        shape = GradientDrawable.RECTANGLE
+        cornerRadius = 10f * density
+        setColor(Color.argb(220, 30, 41, 59))
+        setStroke((1.2f * density).toInt(), Color.parseColor("#475569"))
+    }
+
+    private val enBg = GradientDrawable().apply {
         shape = GradientDrawable.RECTANGLE
         cornerRadius = 10f * density
         setColor(Color.argb(220, 30, 41, 59))
@@ -99,9 +111,24 @@ class FloatingBubbleView(
             setOnClickListener { onPeekToggled() }
         }
 
+        enBadge = TextView(context).apply {
+            text = "EN"
+            textSize = 9.0f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.parseColor("#CBD5E1"))
+            gravity = Gravity.CENTER
+            background = enBg
+            setPadding((7 * density).toInt(), (2.5f * density).toInt(), (7 * density).toInt(), (2.5f * density).toInt())
+            layoutParams = LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply {
+                topMargin = (3 * density).toInt()
+            }
+            setOnClickListener { onEnglishToggled() }
+        }
+
         addView(scanButton)
         addView(autoBadge)
         addView(peekBadge)
+        addView(enBadge)
 
         setupDragAndTap()
     }
@@ -141,32 +168,43 @@ class FloatingBubbleView(
                     if (!dragging && (abs(totalDx) > touchSlop || abs(totalDy) > touchSlop)) {
                         dragging = true
                         v.removeCallbacks(longPressRunnable)
+                        onDragStart()
                     }
                     if (dragging) {
                         val dx = (event.rawX - lastRawX).toInt()
                         val dy = (event.rawY - lastRawY).toInt()
                         lastRawX = event.rawX
                         lastRawY = event.rawY
-                        if (dx != 0 || dy != 0) onDragBy(dx, dy)
+                        if (dx != 0 || dy != 0) onDragBy(dx, dy, event.rawX, event.rawY)
                     }
                     true
                 }
                 MotionEvent.ACTION_UP -> {
                     v.removeCallbacks(longPressRunnable)
-                    alpha = 0.82f
-                    if (!dragging && !longPressFired) {
+                    alpha = if (dimmedForInactiveApp) 0.36f else 0.84f
+                    if (dragging) {
+                        onDragEnd(event.rawX, event.rawY)
+                    } else if (!longPressFired) {
                         onScanClicked()
                     }
                     true
                 }
                 MotionEvent.ACTION_CANCEL -> {
                     v.removeCallbacks(longPressRunnable)
-                    alpha = 0.82f
+                    alpha = if (dimmedForInactiveApp) 0.36f else 0.84f
+                    if (dragging) {
+                        onDragEnd(event.rawX, event.rawY)
+                    }
                     true
                 }
                 else -> false
             }
         }
+    }
+
+    fun setAppDimmed(dimmed: Boolean) {
+        dimmedForInactiveApp = dimmed
+        alpha = if (dimmed) 0.36f else 0.84f
     }
 
     fun setScanningState(scanning: Boolean) {
@@ -204,6 +242,24 @@ class FloatingBubbleView(
             peekBg.setStroke((1.2f * density).toInt(), Color.parseColor("#475569"))
             peekBadge.setTextColor(Color.parseColor("#94A3B8"))
             peekBadge.text = "PEEK"
+        }
+    }
+
+    fun setEnglishModeState(enabled: Boolean) {
+        if (enabled) {
+            enBg.setColor(Color.argb(240, 49, 27, 94))
+            enBg.setStroke((1.5f * density).toInt(), Color.parseColor("#A78BFA"))
+            enBadge.setTextColor(Color.parseColor("#DDD6FE"))
+            enBadge.text = "EN ●"
+            scanButton.text = "EN"
+            scanButton.textSize = 14.5f
+        } else {
+            enBg.setColor(Color.argb(220, 30, 41, 59))
+            enBg.setStroke((1.2f * density).toInt(), Color.parseColor("#475569"))
+            enBadge.setTextColor(Color.parseColor("#94A3B8"))
+            enBadge.text = "EN"
+            scanButton.text = "あ"
+            scanButton.textSize = 18f
         }
     }
 }

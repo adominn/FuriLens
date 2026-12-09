@@ -78,7 +78,15 @@ object FuriganaEngine {
         // so inter-line gap clearance reflects real ink whitespace!
         val validLines = mutableListOf<Pair<Text.Line, List<Text.Symbol>>>()
         val allLineBoxes = mutableListOf<RectF>()
+        val blockRegions = mutableListOf<TextBlockRegion>()
         for (block in visionText.textBlocks) {
+            val blockTextParts = mutableListOf<String>()
+            var bLeft = Float.MAX_VALUE
+            var bTop = Float.MAX_VALUE
+            var bRight = -Float.MAX_VALUE
+            var bBottom = -Float.MAX_VALUE
+            var blockHasValidLine = false
+
             for (line in block.lines) {
                 val lineSymbols = mutableListOf<Text.Symbol>()
                 for (element in line.elements) {
@@ -102,13 +110,36 @@ object FuriganaEngine {
                     if (isOwnOverlayArtifact(tightBox, excludeRects)) {
                         continue
                     }
-                    // Ignore tiny stray icon fragments or giant bogus boxes
-                    if (tightBox.height() < 12f || tightBox.height() > 450f) {
+                    // Check character thickness (shorter side), NOT height alone — tall vertical
+                    // Japanese columns like 脆弱性 / 謳って / 虚像 can easily exceed 500px in height!
+                    val thickness = minOf(tightBox.width(), tightBox.height())
+                    if (thickness < 8f || thickness > 360f) {
                         continue
                     }
                     allLineBoxes.add(tightBox)
+                    if (tightBox.left < bLeft) bLeft = tightBox.left
+                    if (tightBox.top < bTop) bTop = tightBox.top
+                    if (tightBox.right > bRight) bRight = tightBox.right
+                    if (tightBox.bottom > bBottom) bBottom = tightBox.bottom
+                    val lineTxt = line.text.trim()
+                    if (lineTxt.isNotEmpty()) {
+                        blockTextParts.add(lineTxt)
+                        blockHasValidLine = true
+                    }
                 }
                 validLines.add(Pair(line, lineSymbols))
+            }
+
+            if (blockHasValidLine && blockTextParts.isNotEmpty()) {
+                val joinedBlock = blockTextParts.joinToString("")
+                if (containsJapanese(joinedBlock) && bRight > bLeft && bBottom > bTop) {
+                    blockRegions.add(
+                        TextBlockRegion(
+                            text = joinedBlock,
+                            bounds = RectF(bLeft, bTop, bRight, bBottom)
+                        )
+                    )
+                }
             }
         }
 
@@ -128,7 +159,16 @@ object FuriganaEngine {
                 words
             )
         }
-        ScanResult(items, words.values.toList())
+        ScanResult(items, words.values.toList(), blockRegions)
+    }
+
+    private fun containsJapanese(text: String): Boolean {
+        for (ch in text) {
+            if (FuriganaAligner.isKanji(ch) || ch in '\u3040'..'\u309F' || ch in '\u30A0'..'\u30FF') {
+                return true
+            }
+        }
+        return false
     }
 
     private fun isOwnOverlayArtifact(box: RectF, excludeRects: List<RectF>): Boolean {
@@ -233,8 +273,8 @@ object FuriganaEngine {
                 val unionRect = computeUnionRect(symbols, absStart, absEnd, scaleX, scaleY, offsetX, offsetY)
                     ?: continue
 
-                // Ignore tiny icon/HUD noise (< 14px)
-                if (unionRect.width() < 14f || unionRect.height() < 14f) continue
+                // Ignore tiny icon/HUD noise (< 8px), while keeping small UI kanji like 時 in 開始時
+                if (unionRect.width() < 8f || unionRect.height() < 8f) continue
 
                 val (clearanceAbove, clearanceBelow) = computeVerticalClearance(unionRect, allLineBoxes)
 

@@ -37,7 +37,21 @@ class FuriLensAccessibilityService : AccessibilityService() {
             private set
 
         @Volatile
+        var currentForegroundPackage: String? = null
+            private set
+
+        @Volatile
         var onWindowEventCallback: ((packageName: String?) -> Unit)? = null
+
+        private val IGNORED_SYSTEM_PACKAGES = setOf(
+            "com.android.systemui",
+            "com.furigana.overlay",
+            "android",
+            "com.samsung.android.app.cocktailbarservice",
+            "com.samsung.android.game.gametools",
+            "com.samsung.android.honeyboard",
+            "com.google.android.inputmethod.latin"
+        )
 
         val isEnabled: Boolean
             get() = instance != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
@@ -55,10 +69,17 @@ class FuriLensAccessibilityService : AccessibilityService() {
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event == null) return
+        val pkg = event.packageName?.toString()
+        if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED &&
+            !pkg.isNullOrBlank() &&
+            pkg !in IGNORED_SYSTEM_PACKAGES
+        ) {
+            currentForegroundPackage = pkg
+        }
         if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED ||
             event.eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED
         ) {
-            onWindowEventCallback?.invoke(event.packageName?.toString())
+            onWindowEventCallback?.invoke(pkg)
         }
     }
 
@@ -70,6 +91,7 @@ class FuriLensAccessibilityService : AccessibilityService() {
         if (instance === this) {
             instance = null
         }
+        currentForegroundPackage = null
         onWindowEventCallback = null
         screenshotExecutor.shutdownNow()
         super.onDestroy()

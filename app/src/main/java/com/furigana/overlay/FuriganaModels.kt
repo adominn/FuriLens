@@ -38,7 +38,19 @@ data class DetectedWord(
     val surfaceReading: String
 )
 
+data class TextBlockRegion(
+    val text: String,
+    val bounds: RectF
+)
+
+data class TranslatedBlock(
+    val originalText: String,
+    val translatedText: String,
+    val bounds: RectF
+)
+
 data class ScanResult(
     val furiganaItems: List<FuriganaItem>,
-    val detectedWords: List<DetectedWord>
+    val detectedWords: List<DetectedWord>,
+    val textBlocks: List<TextBlockRegion> = emptyList()
 )

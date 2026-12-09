@@ -1,35 +1,51 @@
 package com.furigana.overlay
 
 import com.atilika.kuromoji.ipadic.Tokenizer
+import org.junit.AfterClass
 import org.junit.Assert.assertEquals
 import org.junit.BeforeClass
 import org.junit.Test
 import java.io.File
+import java.sql.Connection
+import java.sql.DriverManager
 
 class CompoundMergerTest {
 
     companion object {
         private lateinit var tokenizer: Tokenizer
-        private lateinit var jmdict: Map<String, DictEntry>
-        private lateinit var jmnedict: Map<String, DictEntry>
-        private lateinit var kanjidic: Map<String, DictEntry>
-        private lateinit var jlpt: Map<String, String>
+        private lateinit var dictConn: Connection
 
         @JvmStatic
         @BeforeClass
         fun setUpClass() {
             tokenizer = Tokenizer()
-            jmdict = File("src/main/assets/jmdict_compact.tsv").inputStream().use {
-                OfflineDictionary.parseTsvStream(it, 260_000)
+            val dbFile = File("src/main/assets/furilens_dict.db")
+            dictConn = DriverManager.getConnection("jdbc:sqlite:${dbFile.absolutePath}")
+        }
+
+        @JvmStatic
+        @AfterClass
+        fun tearDownClass() {
+            if (::dictConn.isInitialized && !dictConn.isClosed) {
+                dictConn.close()
             }
-            jmnedict = File("src/main/assets/jmnedict_compact.tsv").inputStream().use {
-                OfflineDictionary.parseTsvStream(it, 260_000)
+        }
+
+        private fun queryReading(table: String, keyCol: String, key: String): String? {
+            return dictConn.prepareStatement("SELECT reading FROM $table WHERE $keyCol = ?").use { ps ->
+                ps.setString(1, key)
+                ps.executeQuery().use { rs ->
+                    if (rs.next()) rs.getString(1) else null
+                }
             }
-            kanjidic = File("src/main/assets/kanjidic_compact.tsv").inputStream().use {
-                OfflineDictionary.parseTsvStream(it, 14_000)
-            }
-            jlpt = File("src/main/assets/jlpt_levels.tsv").inputStream().use {
-                OfflineDictionary.parseTwoColTsvStream(it, 10_000)
+        }
+
+        private fun queryJlpt(key: String): String? {
+            return dictConn.prepareStatement("SELECT level FROM jlpt WHERE word = ?").use { ps ->
+                ps.setString(1, key)
+                ps.executeQuery().use { rs ->
+                    if (rs.next()) rs.getString(1) else null
+                }
             }
         }
     }
@@ -50,9 +66,9 @@ class CompoundMergerTest {
         }
         val merged = CompoundMerger.mergeTokens(
             tokens = morphs,
-            dictReadingLookup = { jmdict[it]?.reading },
-            kanjiReadingLookup = { kanjidic[it.toString()]?.reading },
-            nameReadingLookup = { jmnedict[it]?.reading },
+            dictReadingLookup = { queryReading("words", "word", it) },
+            kanjiReadingLookup = { queryReading("kanji", "ch", it.toString()) },
+            nameReadingLookup = { queryReading("names", "word", it) },
             customReadingLookup = { customOverrides[it] }
         )
         return merged.flatMap { tok ->
@@ -103,7 +119,14 @@ class CompoundMergerTest {
         assertEquals(listOf("手毬" to "てまりちゃん"), custom)
 
         // JLPT asset integrity
-        assertEquals("N5", jlpt["食べる"])
-        assertEquals("N3", jlpt["効果"])
+        assertEquals("N5", queryJlpt("食べる"))
+        assertEquals("N3", queryJlpt("効果"))
+    }
+
+    @Test
+    fun readsSmallGameUiCompoundsAndVerticalQuizWords() {
+        assertEquals(listOf("開始時" to "かいしじ"), analyzeLine("ビジュアルレッスン開始時"))
+        assertEquals(listOf("脆弱性" to "ぜいじゃくせい"), analyzeLine("脆弱性"))
+        assertEquals(listOf("虚像" to "きょぞう"), analyzeLine("虚像"))
     }
 }

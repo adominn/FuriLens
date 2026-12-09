@@ -62,17 +62,37 @@ class FuriganaAlignerTest {
     }
 
     @Test
-    fun offlineDictionaryAssetParsesGakumasWordsWithEnglish() {
-        val tsvFile = java.io.File("src/main/assets/jmdict_compact.tsv")
-        assertTrue("Expected jmdict_compact.tsv asset to exist", tsvFile.exists())
-        val map = tsvFile.inputStream().use { OfflineDictionary.parseTsvStream(it, 260_000) }
-        assertTrue("Expected > 200,000 JMdict entries", map.size > 200_000)
+    fun offlineSqliteDictionaryAssetResolvesGakumasWordsAndRejectsNoiseFragments() {
+        val dbFile = java.io.File("src/main/assets/furilens_dict.db")
+        assertTrue("Expected furilens_dict.db asset to exist", dbFile.exists())
 
-        for (w in listOf("学園", "実り", "多い", "日々", "過ごす", "銀")) {
-            val entry = map[w]
-            assertTrue("Missing dictionary entry for $w", entry != null && entry.english.isNotBlank())
+        java.sql.DriverManager.getConnection("jdbc:sqlite:${dbFile.absolutePath}").use { conn ->
+            val wordCount = conn.createStatement().use { st ->
+                st.executeQuery("SELECT COUNT(*) FROM words").use { rs ->
+                    rs.next(); rs.getInt(1)
+                }
+            }
+            assertTrue("Expected > 200,000 JMdict entries, got $wordCount", wordCount > 200_000)
+
+            fun lookupWord(w: String): Pair<String, String>? {
+                return conn.prepareStatement("SELECT reading, english FROM words WHERE word = ?").use { ps ->
+                    ps.setString(1, w)
+                    ps.executeQuery().use { rs ->
+                        if (rs.next()) rs.getString(1) to rs.getString(2) else null
+                    }
+                }
+            }
+
+            for (w in listOf("学園", "実り", "多い", "日々", "過ごす", "銀", "桜", "光", "呼ぶ")) {
+                val entry = lookupWord(w)
+                assertTrue("Missing dictionary entry for $w", entry != null && entry.second.isNotBlank())
+            }
+            assertEquals("おおい", lookupWord("多い")?.first)
+            assertEquals("すごす", lookupWord("過ごす")?.first)
+
+            // 1-char OCR fragments should NOT be standalone JMdict words
+            assertEquals(null, lookupWord("呼"))
+            assertEquals(null, lookupWord("警"))
         }
-        assertEquals("おおい", map["多い"]?.reading)
-        assertEquals("すごす", map["過ごす"]?.reading)
     }
 }

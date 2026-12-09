@@ -1,6 +1,7 @@
 package com.furigana.overlay
 
 import android.app.Activity
+import android.app.KeyguardManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -17,12 +18,14 @@ import android.graphics.RectF
 import android.media.projection.MediaProjectionManager
 import android.os.Build
 import android.os.IBinder
+import android.os.PowerManager
 import android.os.SystemClock
 import android.speech.tts.TextToSpeech
 import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
 import android.widget.Toast
+import kotlin.math.abs
 import androidx.core.app.NotificationCompat
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -71,6 +74,9 @@ class OverlayService : Service() {
         @Volatile
         private var activeInstance: OverlayService? = null
 
+        @Volatile
+        var onStateChangedListener: (() -> Unit)? = null
+
         fun isHealthy(): Boolean {
             val inst = activeInstance ?: return false
             return isRunning && inst.hasActiveCaptureBackend() && inst.bubbleView != null
@@ -95,6 +101,7 @@ class OverlayService : Service() {
     private var bubbleParams: WindowManager.LayoutParams? = null
     private var peekPopupView: PeekPopupView? = null
     private var peekPopupParams: WindowManager.LayoutParams? = null
+    private var dismissTargetView: DismissTargetView? = null
     private var zoneEditorView: ScanRegionOverlayView? = null
 
     private var tts: TextToSpeech? = null
@@ -102,41 +109,67 @@ class OverlayService : Service() {
 
     private var autoScanEnabled = false
     private var inspectModeEnabled = false
+    private var englishModeEnabled = false
     private var pausedForOwnUi = false
-    private var isScreenLocked = false
     private var autoScanJob: Job? = null
     private var eventDebounceJob: Job? = null
     private var firstPendingChangeMs = 0L
     private var lastPostRenderFingerprint: ByteArray? = null
     private var lastScreenWords: Set<String> = emptySet()
     private var lastRenderedItems: List<FuriganaItem> = emptyList()
+    private var lastTranslatedBlocks: List<TranslatedBlock> = emptyList()
+
+    private fun isDeviceAwakeAndUnlocked(): Boolean {
+        val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager
+        val km = getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
+        val interactive = pm?.isInteractive ?: true
+        val locked = km?.isKeyguardLocked ?: false
+        return interactive && !locked
+    }
+
+    private fun isCurrentAppAllowedForAutoScan(): Boolean {
+        if (!OverlayPrefs.isAppFilterEnabled(this)) return true
+        if (!useAccessibilityCapture) return true
+        val allowed = OverlayPrefs.getAllowedApps(this)
+        if (allowed.isEmpty()) return true
+        val currentPkg = FuriLensAccessibilityService.currentForegroundPackage ?: return true
+        return currentPkg in allowed
+    }
+
+    private fun syncAppFilterVisualState(allowed: Boolean) {
+        bubbleView?.setAppDimmed(!allowed)
+        if (!allowed && (lastRenderedItems.isNotEmpty() || lastTranslatedBlocks.isNotEmpty())) {
+            furiganaView?.clearFurigana()
+            lastRenderedItems = emptyList()
+            lastTranslatedBlocks = emptyList()
+            lastPostRenderFingerprint = null
+        }
+    }
 
     private var screenReceiverRegistered = false
     private val screenStateReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             when (intent?.action) {
                 Intent.ACTION_SCREEN_OFF -> {
-                    isScreenLocked = true
                     dismissPeekPopup()
+                    hideDismissTarget()
                     if (inspectModeEnabled) setInspectMode(false)
                     eventDebounceJob?.cancel()
                     furiganaView?.clearFurigana()
                     lastRenderedItems = emptyList()
+                    lastTranslatedBlocks = emptyList()
                     lastPostRenderFingerprint = null
                 }
                 Intent.ACTION_USER_PRESENT, Intent.ACTION_SCREEN_ON -> {
-                    if (intent.action == Intent.ACTION_USER_PRESENT) {
-                        isScreenLocked = false
-                        lastPostRenderFingerprint = null
-                        if (!pausedForOwnUi) {
-                            furiganaView?.visibility = View.VISIBLE
-                            bubbleView?.visibility = View.VISIBLE
-                            if (autoScanEnabled && hasActiveCaptureBackend()) {
-                                serviceScope.launch {
-                                    delay(450)
-                                    if (!isScreenLocked && !pausedForOwnUi && autoScanEnabled) {
-                                        performScan(isAuto = true)
-                                    }
+                    lastPostRenderFingerprint = null
+                    if (!pausedForOwnUi && isDeviceAwakeAndUnlocked()) {
+                        furiganaView?.visibility = View.VISIBLE
+                        bubbleView?.visibility = View.VISIBLE
+                        if (autoScanEnabled && hasActiveCaptureBackend()) {
+                            serviceScope.launch {
+                                delay(450)
+                                if (isDeviceAwakeAndUnlocked() && !pausedForOwnUi && autoScanEnabled) {
+                                    performScan(isAuto = true)
                                 }
                             }
                         }
@@ -200,6 +233,9 @@ class OverlayService : Service() {
 
         when (intent.action) {
             ACTION_STOP -> {
+                isRunning = false
+                activeInstance = null
+                onStateChangedListener?.invoke()
                 stopSelf()
                 return START_NOT_STICKY
             }
@@ -219,6 +255,15 @@ class OverlayService : Service() {
             ACTION_REFRESH_SETTINGS -> {
                 if (!hasActiveCaptureBackend()) { stopSelf(); return START_NOT_STICKY }
                 furiganaView?.updateSettings()
+                val newEnMode = OverlayPrefs.isEnglishOverlayMode(this)
+                if (newEnMode != englishModeEnabled) {
+                    englishModeEnabled = newEnMode
+                    bubbleView?.setEnglishModeState(englishModeEnabled)
+                    lastRenderedItems = emptyList()
+                    lastTranslatedBlocks = emptyList()
+                    lastPostRenderFingerprint = null
+                }
+                syncAppFilterVisualState(isCurrentAppAllowedForAutoScan())
                 if (autoScanEnabled) applyAutoScanMode()
                 return START_NOT_STICKY
             }
@@ -293,20 +338,25 @@ class OverlayService : Service() {
 
     private fun finishServiceStartup() {
         pausedForOwnUi = false
-        isScreenLocked = false
+        englishModeEnabled = OverlayPrefs.isEnglishOverlayMode(this)
         setupOverlayViews()
+        bubbleView?.setEnglishModeState(englishModeEnabled)
         furiganaView?.visibility = View.VISIBLE
         bubbleView?.visibility = View.VISIBLE
         activeInstance = this
         isRunning = true
+        onStateChangedListener?.invoke()
 
         serviceScope.launch { try { FuriganaEngine.warmUp() } catch (_: Exception) {} }
         serviceScope.launch {
             try {
                 OfflineDictionary.ensureLoaded(this@OverlayService)
                 withContext(Dispatchers.IO) {
-                    VocabDatabase.getInstance(this@OverlayService).loadCustomReadingsIntoCache()
+                    val db = VocabDatabase.getInstance(this@OverlayService)
+                    db.loadCustomReadingsIntoCache()
+                    db.loadMasteredWordsIntoCache()
                 }
+                EnglishTranslator.checkModelStatus()
             } catch (_: Exception) {}
         }
 
@@ -398,12 +448,15 @@ class OverlayService : Service() {
                 if (inspectModeEnabled) setInspectMode(false)
                 furiganaView?.clearFurigana()
                 lastRenderedItems = emptyList()
+                lastTranslatedBlocks = emptyList()
                 lastPostRenderFingerprint = null
-                Toast.makeText(this, "Furigana cleared", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, "Overlay cleared", Toast.LENGTH_SHORT).show()
             },
             onAutoToggled = { toggleAutoScan() },
             onPeekToggled = { setInspectMode(!inspectModeEnabled) },
-            onDragBy = { dx, dy ->
+            onEnglishToggled = { toggleEnglishMode() },
+            onDragStart = { showDismissTarget() },
+            onDragBy = { dx, dy, rawX, rawY ->
                 val params = bubbleParams ?: return@FloatingBubbleView
                 val view = bubbleView ?: return@FloatingBubbleView
                 val maxX = (resources.displayMetrics.widthPixels - view.width).coerceAtLeast(0)
@@ -411,11 +464,59 @@ class OverlayService : Service() {
                 params.x = (params.x + dx).coerceIn(0, maxX)
                 params.y = (params.y + dy).coerceIn(0, maxY)
                 try { windowManager.updateViewLayout(view, params) } catch (_: Exception) {}
+                dismissTargetView?.setHighlighted(isInDismissDropZone(rawX, rawY))
+            },
+            onDragEnd = { rawX, rawY ->
+                val shouldClose = isInDismissDropZone(rawX, rawY)
+                hideDismissTarget()
+                if (shouldClose) {
+                    isRunning = false
+                    activeInstance = null
+                    onStateChangedListener?.invoke()
+                    Toast.makeText(this, "FuriLens overlay closed", Toast.LENGTH_SHORT).show()
+                    stopSelf()
+                }
             }
         )
         windowManager.addView(bView, bParams)
         bubbleView = bView
         bubbleParams = bParams
+    }
+
+    private fun showDismissTarget() {
+        if (dismissTargetView != null) return
+        val density = resources.displayMetrics.density
+        val target = DismissTargetView(this)
+        val params = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+            y = (36 * density).toInt()
+        }
+        try {
+            windowManager.addView(target, params)
+            dismissTargetView = target
+        } catch (_: Exception) {}
+    }
+
+    private fun hideDismissTarget() {
+        dismissTargetView?.let { try { windowManager.removeView(it) } catch (_: Exception) {} }
+        dismissTargetView = null
+    }
+
+    private fun isInDismissDropZone(rawX: Float, rawY: Float): Boolean {
+        val density = resources.displayMetrics.density
+        val screenW = resources.displayMetrics.widthPixels.toFloat()
+        val screenH = resources.displayMetrics.heightPixels.toFloat()
+        val bottomThreshold = minOf(screenH * 0.82f, screenH - 120f * density)
+        val halfWidth = maxOf(screenW * 0.28f, 110f * density)
+        return rawY >= bottomThreshold && abs(rawX - screenW / 2f) <= halfWidth
     }
 
     private suspend fun captureFrameFromActiveBackend(): CapturedFrame? {
@@ -427,6 +528,10 @@ class OverlayService : Service() {
     }
 
     private fun setInspectMode(enabled: Boolean) {
+        if (enabled && englishModeEnabled) {
+            Toast.makeText(this, "Tap EN to return to Furigana mode before using Peek", Toast.LENGTH_SHORT).show()
+            return
+        }
         if (enabled && lastRenderedItems.isEmpty()) {
             Toast.makeText(this, "Tap あ to scan kanji first, then tap PEEK", Toast.LENGTH_SHORT).show()
             return
@@ -477,7 +582,8 @@ class OverlayService : Service() {
                         WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
                     PixelFormat.TRANSLUCENT
                 ).apply {
-                    gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+                    gravity = Gravity.TOP or Gravity.START
+                    x = ((screenW - popupW) / 2).coerceAtLeast(0)
                     val preferTop = (anchorRect.top - 190 * density).toInt()
                     val preferBelow = (item.bounds.bottom + 14 * density).toInt()
                     y = if (anchorRect.top > screenH * 0.45f) {
@@ -498,6 +604,14 @@ class OverlayService : Service() {
                     onToggleMastered = { w, isLearned ->
                         serviceScope.launch(Dispatchers.IO) {
                             VocabDatabase.getInstance(this@OverlayService).setMastered(w, isLearned)
+                            if (isLearned && OverlayPrefs.isHideMasteredEnabled(this@OverlayService)) {
+                                withContext(Dispatchers.Main) {
+                                    lastRenderedItems = lastRenderedItems.filterNot {
+                                        it.baseWord == w || it.kanji == w
+                                    }
+                                    furiganaView?.setFuriganaItems(lastRenderedItems)
+                                }
+                            }
                         }
                     },
                     onSaveCustomReading = { w, newReading ->
@@ -519,6 +633,15 @@ class OverlayService : Service() {
                         } else {
                             lp.flags = lp.flags or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
                         }
+                        try { windowManager.updateViewLayout(v, lp) } catch (_: Exception) {}
+                    },
+                    onDragBy = { dx, dy ->
+                        val v = peekPopupView ?: return@PeekPopupView
+                        val lp = peekPopupParams ?: return@PeekPopupView
+                        val maxX = (resources.displayMetrics.widthPixels - v.width).coerceAtLeast(0)
+                        val maxY = (resources.displayMetrics.heightPixels - v.height).coerceAtLeast(0)
+                        lp.x = (lp.x + dx).coerceIn(0, maxX)
+                        lp.y = (lp.y + dy).coerceIn(0, maxY)
                         try { windowManager.updateViewLayout(v, lp) } catch (_: Exception) {}
                     },
                     onDismiss = {
@@ -584,15 +707,16 @@ class OverlayService : Service() {
             eventDebounceJob?.cancel()
             furiganaView?.clearFurigana()
             lastRenderedItems = emptyList()
+            lastTranslatedBlocks = emptyList()
             lastPostRenderFingerprint = null
             captureManager?.resetEventFingerprint()
         } else {
             lastPostRenderFingerprint = null
             captureManager?.resetEventFingerprint()
-            if (autoScanEnabled && !isScreenLocked) {
+            if (autoScanEnabled && isDeviceAwakeAndUnlocked()) {
                 serviceScope.launch {
                     delay(260)
-                    if (!pausedForOwnUi && !isScreenLocked && autoScanEnabled && !inspectModeEnabled) {
+                    if (!pausedForOwnUi && isDeviceAwakeAndUnlocked() && autoScanEnabled && !inspectModeEnabled) {
                         performScan(isAuto = true)
                     }
                 }
@@ -610,6 +734,52 @@ class OverlayService : Service() {
         autoScanEnabled = !autoScanEnabled
         bubbleView?.setAutoState(autoScanEnabled)
         applyAutoScanMode()
+    }
+
+    private fun toggleEnglishMode() {
+        englishModeEnabled = !englishModeEnabled
+        OverlayPrefs.setEnglishOverlayMode(this, englishModeEnabled)
+        bubbleView?.setEnglishModeState(englishModeEnabled)
+        if (englishModeEnabled && inspectModeEnabled) {
+            setInspectMode(false)
+        }
+        furiganaView?.clearFurigana()
+        lastRenderedItems = emptyList()
+        lastTranslatedBlocks = emptyList()
+        lastPostRenderFingerprint = null
+
+        if (englishModeEnabled) {
+            serviceScope.launch {
+                val ready = EnglishTranslator.checkModelStatus()
+                if (!ready) {
+                    Toast.makeText(
+                        this@OverlayService,
+                        "Downloading offline English model (~30 MB) once...",
+                        Toast.LENGTH_LONG
+                    ).show()
+                    val ok = EnglishTranslator.ensureModelDownloaded()
+                    if (ok && englishModeEnabled) {
+                        Toast.makeText(
+                            this@OverlayService,
+                            "Offline English model ready!",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                        performScan(isAuto = false)
+                    } else if (!ok) {
+                        Toast.makeText(
+                            this@OverlayService,
+                            "Could not download offline English model (check internet)",
+                            Toast.LENGTH_LONG
+                        ).show()
+                    }
+                } else {
+                    performScan(isAuto = false)
+                }
+            }
+        } else {
+            Toast.makeText(this, "Switched back to Furigana mode", Toast.LENGTH_SHORT).show()
+            triggerManualScan()
+        }
     }
 
     private fun applyAutoScanMode() {
@@ -664,7 +834,10 @@ class OverlayService : Service() {
     }
 
     private fun onScreenChangeEvent() {
-        if (!autoScanEnabled || pausedForOwnUi || isScreenLocked || inspectModeEnabled || zoneEditorView != null) return
+        if (!autoScanEnabled || pausedForOwnUi || !isDeviceAwakeAndUnlocked() || inspectModeEnabled || zoneEditorView != null) return
+        val allowed = isCurrentAppAllowedForAutoScan()
+        syncAppFilterVisualState(allowed)
+        if (!allowed) return
         val now = SystemClock.uptimeMillis()
         if (firstPendingChangeMs == 0L) firstPendingChangeMs = now
 
@@ -680,7 +853,10 @@ class OverlayService : Service() {
     }
 
     private suspend fun performAutoTick() {
-        if (pausedForOwnUi || isScreenLocked || inspectModeEnabled || zoneEditorView != null) return
+        if (pausedForOwnUi || !isDeviceAwakeAndUnlocked() || inspectModeEnabled || zoneEditorView != null) return
+        val allowed = isCurrentAppAllowedForAutoScan()
+        syncAppFilterVisualState(allowed)
+        if (!allowed) return
         if (!hasActiveCaptureBackend() || scanMutex.isLocked) return
 
         val peekFrame = captureFrameFromActiveBackend() ?: return
@@ -705,8 +881,18 @@ class OverlayService : Service() {
     }
 
     private suspend fun performScan(isAuto: Boolean) {
-        if (pausedForOwnUi || isScreenLocked || inspectModeEnabled || zoneEditorView != null) return
-        if (!hasActiveCaptureBackend()) return
+        if (pausedForOwnUi || !isDeviceAwakeAndUnlocked() || inspectModeEnabled || zoneEditorView != null) return
+        if (isAuto) {
+            val allowed = isCurrentAppAllowedForAutoScan()
+            syncAppFilterVisualState(allowed)
+            if (!allowed) return
+        }
+        if (!hasActiveCaptureBackend()) {
+            if (!isAuto) {
+                Toast.makeText(this, "Screen capture paused — restart overlay in FuriLens", Toast.LENGTH_SHORT).show()
+            }
+            return
+        }
         if (!scanMutex.tryLock()) return
         try {
             bubbleView?.setScanningState(true)
@@ -726,6 +912,8 @@ class OverlayService : Service() {
 
             if (captured != null) {
                 processCapturedFrame(captured, excludeRects, isAuto)
+            } else if (!isAuto) {
+                Toast.makeText(this, "Could not capture screen — try tapping あ again", Toast.LENGTH_SHORT).show()
             }
         } finally {
             captureManager?.setSuppressEvents(inspectModeEnabled)
@@ -798,11 +986,37 @@ class OverlayService : Service() {
             captured.bitmap.recycle()
         }
 
-        val shouldUpdateOverlay = !isAuto || !isSameKanjiScene(lastRenderedItems, scanResult.furiganaItems)
-        if (shouldUpdateOverlay) {
-            captureManager?.setSuppressEvents(true)
-            lastRenderedItems = scanResult.furiganaItems
-            furiganaView?.setFuriganaItems(scanResult.furiganaItems)
+        val shouldUpdateOverlay: Boolean
+        if (englishModeEnabled) {
+            val translated = scanResult.textBlocks.mapNotNull { region ->
+                val en = EnglishTranslator.translateToEnglish(region.text)
+                if (en.isBlank()) null else TranslatedBlock(region.text, en, region.bounds)
+            }
+            shouldUpdateOverlay = !isAuto || !isSameTranslatedScene(lastTranslatedBlocks, translated)
+            if (shouldUpdateOverlay) {
+                captureManager?.setSuppressEvents(true)
+                lastRenderedItems = emptyList()
+                lastTranslatedBlocks = translated
+                furiganaView?.setTranslatedBlocks(translated)
+            }
+        } else {
+            val hideMastered = OverlayPrefs.isHideMasteredEnabled(this@OverlayService)
+            val displayItems = if (hideMastered) {
+                scanResult.furiganaItems.filterNot { item ->
+                    VocabDatabase.isWordMasteredCached(item.baseWord) ||
+                        VocabDatabase.isWordMasteredCached(item.kanji)
+                }
+            } else {
+                scanResult.furiganaItems
+            }
+
+            shouldUpdateOverlay = !isAuto || !isSameKanjiScene(lastRenderedItems, displayItems)
+            if (shouldUpdateOverlay) {
+                captureManager?.setSuppressEvents(true)
+                lastTranslatedBlocks = emptyList()
+                lastRenderedItems = displayItems
+                furiganaView?.setFuriganaItems(displayItems)
+            }
         }
 
         if (OverlayPrefs.isSaveVocabEnabled(this@OverlayService)) {
@@ -838,6 +1052,24 @@ class OverlayService : Service() {
         }
     }
 
+    private fun isSameTranslatedScene(
+        prev: List<TranslatedBlock>,
+        curr: List<TranslatedBlock>
+    ): Boolean {
+        if (prev.size != curr.size) return false
+        if (prev.isEmpty()) return true
+        val tolPx = 40f
+        for (item in curr) {
+            val matched = prev.any { p ->
+                p.originalText == item.originalText &&
+                    kotlin.math.abs(p.bounds.centerX() - item.bounds.centerX()) <= tolPx &&
+                    kotlin.math.abs(p.bounds.centerY() - item.bounds.centerY()) <= tolPx
+            }
+            if (!matched) return false
+        }
+        return true
+    }
+
     private fun isSameKanjiScene(prev: List<FuriganaItem>, curr: List<FuriganaItem>): Boolean {
         if (prev.size != curr.size) return false
         if (prev.isEmpty()) return true
@@ -863,13 +1095,20 @@ class OverlayService : Service() {
         serviceScope.launch(Dispatchers.IO) {
             try {
                 OfflineDictionary.ensureLoaded(this@OverlayService)
-                val batch = newlyAppeared.map { w ->
+                val batch = newlyAppeared.mapNotNull { w ->
+                    // Filter out 1-character mid-animation OCR noise (like stray 呼, 警, 未)
+                    // unless it is a real standalone JMdict/JMnedict word (like 桜, 光, 銀)
+                    if (w.baseForm.length == 1 && !OfflineDictionary.isKnownWordOrName(w.baseForm)) {
+                        return@mapNotNull null
+                    }
                     val dict = OfflineDictionary.lookup(w.baseForm, w.surface, w.surfaceReading)
                     val customR = VocabDatabase.getCachedCustomReading(w.baseForm)
                     val reading = customR ?: dict.reading.ifBlank { w.surfaceReading }
                     Triple(w.baseForm, reading, dict.english)
                 }
-                VocabDatabase.getInstance(this@OverlayService).recordBatch(batch)
+                if (batch.isNotEmpty()) {
+                    VocabDatabase.getInstance(this@OverlayService).recordBatch(batch)
+                }
             } catch (_: Exception) {}
         }
     }
@@ -922,19 +1161,33 @@ class OverlayService : Service() {
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         dismissPeekPopup()
+        hideDismissTarget()
         closeFocusZoneEditor()
         furiganaView?.clearFurigana()
         lastRenderedItems = emptyList()
+        lastTranslatedBlocks = emptyList()
         lastPostRenderFingerprint = null
         captureManager?.ensureDisplayReady()
 
-        val params = bubbleParams ?: return
-        val view = bubbleView ?: return
-        val maxX = (resources.displayMetrics.widthPixels - view.width).coerceAtLeast(0)
-        val maxY = (resources.displayMetrics.heightPixels - view.height).coerceAtLeast(0)
-        params.x = params.x.coerceIn(0, maxX)
-        params.y = params.y.coerceIn(0, maxY)
-        try { windowManager.updateViewLayout(view, params) } catch (_: Exception) {}
+        val params = bubbleParams
+        val view = bubbleView
+        if (params != null && view != null) {
+            val maxX = (resources.displayMetrics.widthPixels - view.width).coerceAtLeast(0)
+            val maxY = (resources.displayMetrics.heightPixels - view.height).coerceAtLeast(0)
+            params.x = params.x.coerceIn(0, maxX)
+            params.y = params.y.coerceIn(0, maxY)
+            try { windowManager.updateViewLayout(view, params) } catch (_: Exception) {}
+        }
+
+        // After rotating into landscape/portrait (e.g. Gakumas live view), trigger a fresh scan
+        if (autoScanEnabled && !pausedForOwnUi && isDeviceAwakeAndUnlocked() && hasActiveCaptureBackend()) {
+            serviceScope.launch {
+                delay(450)
+                if (autoScanEnabled && !pausedForOwnUi && isDeviceAwakeAndUnlocked()) {
+                    performScan(isAuto = true)
+                }
+            }
+        }
     }
 
     override fun onDestroy() {
@@ -956,6 +1209,7 @@ class OverlayService : Service() {
         }
 
         dismissPeekPopup()
+        hideDismissTarget()
         closeFocusZoneEditor()
         furiganaView?.let { try { windowManager.removeView(it) } catch (_: Exception) {} }
         bubbleView?.let { try { windowManager.removeView(it) } catch (_: Exception) {} }
@@ -968,6 +1222,7 @@ class OverlayService : Service() {
 
         captureManager?.release()
         captureManager = null
+        onStateChangedListener?.invoke()
         super.onDestroy()
     }
 }

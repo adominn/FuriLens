@@ -6,16 +6,19 @@ import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 import android.view.inputmethod.EditorInfo
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
+import kotlin.math.abs
 
 /**
  * Floating dark popup card shown on top of the game when the user taps a kanji in Peek Mode.
  * Displays kanji, reading, JLPT level, English gloss, TTS audio button, Mark Learned toggle,
- * and an inline "Fix Reading" editor that saves custom overrides directly to SQLite.
+ * an inline "Fix Reading" editor, and supports dragging anywhere on screen to peek underneath.
  */
 @SuppressLint("ViewConstructor")
 class PeekPopupView(
@@ -29,11 +32,20 @@ class PeekPopupView(
     private val onToggleMastered: (String, Boolean) -> Unit,
     private val onSaveCustomReading: (String, String) -> Unit,
     private val onRequestKeyboardFocus: (Boolean) -> Unit,
+    private val onDragBy: (dx: Int, dy: Int) -> Unit,
     private val onDismiss: () -> Unit
 ) : LinearLayout(context) {
 
     private val density = context.resources.displayMetrics.density
+    private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
     private var masteredState = isMastered
+
+    private var downRawX = 0f
+    private var downRawY = 0f
+    private var lastRawX = 0f
+    private var lastRawY = 0f
+    private var isDragging = false
+    private lateinit var etReadingView: EditText
 
     init {
         orientation = VERTICAL
@@ -44,7 +56,20 @@ class PeekPopupView(
         }
         elevation = 10f * density
         val pad = (14 * density).toInt()
-        setPadding(pad, pad, pad, pad)
+        setPadding(pad, (8 * density).toInt(), pad, pad)
+
+        // Subtle drag handle bar at top so user knows the card can be dragged anywhere
+        val dragHandle = View(context).apply {
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#64748B"))
+                cornerRadius = 3f * density
+            }
+            layoutParams = LayoutParams((38 * density).toInt(), (4 * density).toInt()).apply {
+                gravity = Gravity.CENTER_HORIZONTAL
+                bottomMargin = (8 * density).toInt()
+            }
+        }
+        addView(dragHandle)
 
         // Header row: Kanji + Reading + JLPT + Audio + Close
         val header = LinearLayout(context).apply {
@@ -153,6 +178,7 @@ class PeekPopupView(
             setPadding((10 * density).toInt(), (7 * density).toInt(), (10 * density).toInt(), (7 * density).toInt())
             layoutParams = LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f)
         }
+        etReadingView = etReading
         val btnSaveFix = makeChipBtn("Save", Color.parseColor("#38BDF8"), Color.parseColor("#07131E")) {
             val newReading = etReading.text.toString().trim()
             if (newReading.isNotEmpty()) {
@@ -199,6 +225,73 @@ class PeekPopupView(
         actions.addView(btnFix)
         actions.addView(btnLearned)
         addView(actions)
+    }
+
+    override fun onInterceptTouchEvent(ev: MotionEvent): Boolean {
+        // Don't hijack cursor drags inside the inline reading EditText
+        if (::etReadingView.isInitialized && etReadingView.isShown) {
+            val loc = IntArray(2)
+            etReadingView.getLocationOnScreen(loc)
+            if (ev.rawX >= loc[0] && ev.rawX <= loc[0] + etReadingView.width &&
+                ev.rawY >= loc[1] && ev.rawY <= loc[1] + etReadingView.height
+            ) {
+                return false
+            }
+        }
+
+        when (ev.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                downRawX = ev.rawX
+                downRawY = ev.rawY
+                lastRawX = ev.rawX
+                lastRawY = ev.rawY
+                isDragging = false
+            }
+            MotionEvent.ACTION_MOVE -> {
+                if (abs(ev.rawX - downRawX) > touchSlop || abs(ev.rawY - downRawY) > touchSlop) {
+                    isDragging = true
+                    lastRawX = ev.rawX
+                    lastRawY = ev.rawY
+                    return true
+                }
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                isDragging = false
+            }
+        }
+        return false
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                downRawX = event.rawX
+                downRawY = event.rawY
+                lastRawX = event.rawX
+                lastRawY = event.rawY
+                isDragging = false
+                return true
+            }
+            MotionEvent.ACTION_MOVE -> {
+                if (!isDragging && (abs(event.rawX - downRawX) > touchSlop || abs(event.rawY - downRawY) > touchSlop)) {
+                    isDragging = true
+                }
+                if (isDragging) {
+                    val dx = (event.rawX - lastRawX).toInt()
+                    val dy = (event.rawY - lastRawY).toInt()
+                    lastRawX = event.rawX
+                    lastRawY = event.rawY
+                    if (dx != 0 || dy != 0) onDragBy(dx, dy)
+                }
+                return true
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                isDragging = false
+                return true
+            }
+        }
+        return super.onTouchEvent(event)
     }
 
     private fun makeChipBtn(label: String, bg: Int, fg: Int, onClick: () -> Unit): TextView {

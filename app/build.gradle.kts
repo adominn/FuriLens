@@ -15,6 +15,10 @@ android {
         versionName = "1.0.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+        ndk {
+            abiFilters += listOf("arm64-v8a")
+        }
     }
 
     buildTypes {
@@ -59,8 +63,12 @@ dependencies {
     // Offline bundled Japanese OCR (ML Kit Text Recognition v2)
     implementation("com.google.mlkit:text-recognition-japanese:16.0.1")
 
+    // On-device offline Japanese -> English neural translation (one-time ~30MB model download)
+    implementation("com.google.mlkit:translate:17.0.3")
+
     // Offline Japanese morphological analyzer for context-aware kanji readings
     implementation("com.atilika.kuromoji:kuromoji-ipadic:0.9.0")
 
     testImplementation("junit:junit:4.13.2")
+    testImplementation("org.xerial:sqlite-jdbc:3.46.1.0")
 }

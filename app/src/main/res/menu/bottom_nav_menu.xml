@@ -9,6 +9,10 @@
         android:icon="@drawable/ic_nav_vocab"
         android:title="Word List" />
     <item
+        android:id="@+id/nav_quiz"
+        android:icon="@drawable/ic_nav_quiz"
+        android:title="Quiz" />
+    <item
         android:id="@+id/nav_settings"
         android:icon="@drawable/ic_nav_settings"
         android:title="Settings" />

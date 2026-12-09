@@ -6,6 +6,7 @@ import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.res.ColorStateList
 import android.graphics.Color
 import android.media.projection.MediaProjectionManager
 import android.net.Uri
@@ -60,6 +61,7 @@ class MainActivity : AppCompatActivity() {
     // Tabs
     private lateinit var tabDashboard: View
     private lateinit var tabVocab: View
+    private lateinit var tabQuiz: View
     private lateinit var tabSettings: View
     private lateinit var bottomNav: BottomNavigationView
 
@@ -97,10 +99,16 @@ class MainActivity : AppCompatActivity() {
     private lateinit var sliderInterval: Slider
     private lateinit var switchEventDriven: MaterialSwitch
     private lateinit var switchPillBg: MaterialSwitch
+    private lateinit var switchHideMastered: MaterialSwitch
+    private lateinit var switchEnglishOverlay: MaterialSwitch
+    private lateinit var tvEnModelStatus: TextView
+    private lateinit var btnDownloadEnModel: MaterialButton
     private lateinit var switchAutoDefault: MaterialSwitch
     private lateinit var switchSaveVocab: MaterialSwitch
     private lateinit var switchColorBoost: MaterialSwitch
     private lateinit var switchFocusZone: MaterialSwitch
+    private lateinit var switchAppFilter: MaterialSwitch
+    private lateinit var btnSelectApps: MaterialButton
     private lateinit var btnAdjustZone: MaterialButton
     private lateinit var btnAddCustomName: MaterialButton
 
@@ -118,6 +126,39 @@ class MainActivity : AppCompatActivity() {
     private var currentFilter = VocabFilter.ALL
     private var currentSort = VocabSort.RECENT
     private var currentQuery = ""
+
+    // Quiz tab views & state
+    private lateinit var tvQuizProgressBadge: TextView
+    private lateinit var chipGroupQuizPool: ChipGroup
+    private lateinit var chipGroupQuizMode: ChipGroup
+    private lateinit var containerQuizActive: View
+    private lateinit var tvQuizMeta: TextView
+    private lateinit var tvQuizPrompt: TextView
+    private lateinit var tvQuizHint: TextView
+    private lateinit var btnQuizHint: MaterialButton
+    private lateinit var btnQuizSpeak: MaterialButton
+    private lateinit var quizChoiceButtons: List<MaterialButton>
+    private lateinit var containerQuizAnswerBar: View
+    private lateinit var tvQuizFeedback: TextView
+    private lateinit var btnQuizMarkLearned: MaterialButton
+    private lateinit var btnQuizNext: MaterialButton
+    private lateinit var cardQuizSummary: View
+    private lateinit var tvQuizScoreBig: TextView
+    private lateinit var tvQuizSummaryDetail: TextView
+    private lateinit var btnQuizBulkMaster: MaterialButton
+    private lateinit var btnQuizRestart: MaterialButton
+    private lateinit var cardQuizEmpty: View
+    private lateinit var tvQuizEmptyMsg: TextView
+
+    private var quizPool = QuizPool.LEARNING
+    private var quizMode = QuizMode.READING
+    private var quizQuestions: List<QuizQuestion> = emptyList()
+    private var quizIndex = 0
+    private var quizScore = 0
+    private var quizStreak = 0
+    private var quizBestStreak = 0
+    private var quizAnswered = false
+    private val quizCorrectUnmastered = LinkedHashSet<String>()
 
     private val notificationPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -158,6 +199,7 @@ class MainActivity : AppCompatActivity() {
         setupNavigation()
         setupDashboardAndSettings()
         setupVocabTab()
+        setupQuizTab()
         warmUpDictionaries()
     }
 
@@ -181,6 +223,7 @@ class MainActivity : AppCompatActivity() {
     private fun bindViews() {
         tabDashboard = findViewById(R.id.tabDashboard)
         tabVocab = findViewById(R.id.tabVocab)
+        tabQuiz = findViewById(R.id.tabQuiz)
         tabSettings = findViewById(R.id.tabSettings)
         bottomNav = findViewById(R.id.bottomNav)
 
@@ -218,10 +261,16 @@ class MainActivity : AppCompatActivity() {
         sliderInterval = findViewById(R.id.sliderInterval)
         switchEventDriven = findViewById(R.id.switchEventDriven)
         switchPillBg = findViewById(R.id.switchPillBg)
+        switchHideMastered = findViewById(R.id.switchHideMastered)
+        switchEnglishOverlay = findViewById(R.id.switchEnglishOverlay)
+        tvEnModelStatus = findViewById(R.id.tvEnModelStatus)
+        btnDownloadEnModel = findViewById(R.id.btnDownloadEnModel)
         switchAutoDefault = findViewById(R.id.switchAutoDefault)
         switchSaveVocab = findViewById(R.id.switchSaveVocab)
         switchColorBoost = findViewById(R.id.switchColorBoost)
         switchFocusZone = findViewById(R.id.switchFocusZone)
+        switchAppFilter = findViewById(R.id.switchAppFilter)
+        btnSelectApps = findViewById(R.id.btnSelectApps)
         btnAdjustZone = findViewById(R.id.btnAdjustZone)
         btnAddCustomName = findViewById(R.id.btnAddCustomName)
 
@@ -234,21 +283,58 @@ class MainActivity : AppCompatActivity() {
         btnClearAllVocab = findViewById(R.id.btnClearAllVocab)
         rvVocab = findViewById(R.id.rvVocab)
         tvVocabEmpty = findViewById(R.id.tvVocabEmpty)
+
+        // Quiz
+        tvQuizProgressBadge = findViewById(R.id.tvQuizProgressBadge)
+        chipGroupQuizPool = findViewById(R.id.chipGroupQuizPool)
+        chipGroupQuizMode = findViewById(R.id.chipGroupQuizMode)
+        containerQuizActive = findViewById(R.id.containerQuizActive)
+        tvQuizMeta = findViewById(R.id.tvQuizMeta)
+        tvQuizPrompt = findViewById(R.id.tvQuizPrompt)
+        tvQuizHint = findViewById(R.id.tvQuizHint)
+        btnQuizHint = findViewById(R.id.btnQuizHint)
+        btnQuizSpeak = findViewById(R.id.btnQuizSpeak)
+        quizChoiceButtons = listOf(
+            findViewById(R.id.btnQuizChoice0),
+            findViewById(R.id.btnQuizChoice1),
+            findViewById(R.id.btnQuizChoice2),
+            findViewById(R.id.btnQuizChoice3)
+        )
+        containerQuizAnswerBar = findViewById(R.id.containerQuizAnswerBar)
+        tvQuizFeedback = findViewById(R.id.tvQuizFeedback)
+        btnQuizMarkLearned = findViewById(R.id.btnQuizMarkLearned)
+        btnQuizNext = findViewById(R.id.btnQuizNext)
+        cardQuizSummary = findViewById(R.id.cardQuizSummary)
+        tvQuizScoreBig = findViewById(R.id.tvQuizScoreBig)
+        tvQuizSummaryDetail = findViewById(R.id.tvQuizSummaryDetail)
+        btnQuizBulkMaster = findViewById(R.id.btnQuizBulkMaster)
+        btnQuizRestart = findViewById(R.id.btnQuizRestart)
+        cardQuizEmpty = findViewById(R.id.cardQuizEmpty)
+        tvQuizEmptyMsg = findViewById(R.id.tvQuizEmptyMsg)
     }
 
     override fun onResume() {
         super.onResume()
+        OverlayService.onStateChangedListener = {
+            runOnUiThread { refreshUiState() }
+        }
         notifyServicePaused(true)
         refreshUiState()
         switchFocusZone.isChecked = OverlayPrefs.isFocusZoneEnabled(this)
+        switchHideMastered.isChecked = OverlayPrefs.isHideMasteredEnabled(this)
+        switchEnglishOverlay.isChecked = OverlayPrefs.isEnglishOverlayMode(this)
         reloadDashboard()
         if (tabVocab.visibility == View.VISIBLE) {
             reloadVocabList()
+        }
+        if (tabQuiz.visibility == View.VISIBLE && quizQuestions.isEmpty()) {
+            startNewQuizSession()
         }
     }
 
     override fun onPause() {
         super.onPause()
+        OverlayService.onStateChangedListener = null
         notifyServicePaused(false)
     }
 
@@ -281,6 +367,7 @@ class MainActivity : AppCompatActivity() {
                 R.id.nav_dashboard -> {
                     tabDashboard.visibility = View.VISIBLE
                     tabVocab.visibility = View.GONE
+                    tabQuiz.visibility = View.GONE
                     tabSettings.visibility = View.GONE
                     reloadDashboard()
                     true
@@ -288,14 +375,25 @@ class MainActivity : AppCompatActivity() {
                 R.id.nav_vocab -> {
                     tabDashboard.visibility = View.GONE
                     tabVocab.visibility = View.VISIBLE
+                    tabQuiz.visibility = View.GONE
                     tabSettings.visibility = View.GONE
                     reloadVocabList()
+                    true
+                }
+                R.id.nav_quiz -> {
+                    tabDashboard.visibility = View.GONE
+                    tabVocab.visibility = View.GONE
+                    tabQuiz.visibility = View.VISIBLE
+                    tabSettings.visibility = View.GONE
+                    if (quizQuestions.isEmpty()) startNewQuizSession()
                     true
                 }
                 R.id.nav_settings -> {
                     tabDashboard.visibility = View.GONE
                     tabVocab.visibility = View.GONE
+                    tabQuiz.visibility = View.GONE
                     tabSettings.visibility = View.VISIBLE
+                    refreshEnModelUi()
                     true
                 }
                 else -> false
@@ -384,6 +482,25 @@ class MainActivity : AppCompatActivity() {
             notifyServiceRefreshSettings()
         }
 
+        switchHideMastered.isChecked = OverlayPrefs.isHideMasteredEnabled(this)
+        switchHideMastered.setOnCheckedChangeListener { _, isChecked ->
+            OverlayPrefs.setHideMasteredEnabled(this, isChecked)
+            notifyServiceRefreshSettings()
+        }
+
+        switchEnglishOverlay.isChecked = OverlayPrefs.isEnglishOverlayMode(this)
+        switchEnglishOverlay.setOnCheckedChangeListener { _, isChecked ->
+            OverlayPrefs.setEnglishOverlayMode(this, isChecked)
+            if (isChecked && !EnglishTranslator.isModelDownloaded) {
+                triggerEnModelDownload()
+            }
+            notifyServiceRefreshSettings()
+        }
+
+        btnDownloadEnModel.setOnClickListener {
+            triggerEnModelDownload()
+        }
+
         switchAutoDefault.isChecked = OverlayPrefs.isAutoStartEnabled(this)
         switchAutoDefault.setOnCheckedChangeListener { _, isChecked ->
             OverlayPrefs.setAutoStartEnabled(this, isChecked)
@@ -406,6 +523,19 @@ class MainActivity : AppCompatActivity() {
             notifyServiceRefreshSettings()
         }
 
+        switchAppFilter.isChecked = OverlayPrefs.isAppFilterEnabled(this)
+        updateSelectedAppsButtonText()
+        switchAppFilter.setOnCheckedChangeListener { _, isChecked ->
+            OverlayPrefs.setAppFilterEnabled(this, isChecked)
+            if (isChecked && OverlayPrefs.getAllowedApps(this).isEmpty()) {
+                showAppFilterPickerDialog()
+            }
+            notifyServiceRefreshSettings()
+        }
+        btnSelectApps.setOnClickListener {
+            showAppFilterPickerDialog()
+        }
+
         btnAdjustZone.setOnClickListener {
             if (!OverlayService.isHealthy()) {
                 Toast.makeText(this, "Start Furigana Overlay first, then tap Adjust Focus Zone", Toast.LENGTH_SHORT).show()
@@ -422,6 +552,69 @@ class MainActivity : AppCompatActivity() {
         btnAddCustomName.setOnClickListener {
             showAddOrEditCustomReadingDialog(initialWord = "", initialReading = "")
         }
+    }
+
+    private fun updateSelectedAppsButtonText() {
+        val count = OverlayPrefs.getAllowedApps(this).size
+        btnSelectApps.text = if (count == 0) {
+            "Choose Active Apps (all apps allowed)"
+        } else {
+            "Choose Active Apps ($count selected)"
+        }
+    }
+
+    private fun showAppFilterPickerDialog() {
+        val mainIntent = Intent(Intent.ACTION_MAIN, null).apply {
+            addCategory(Intent.CATEGORY_LAUNCHER)
+        }
+        val pm = packageManager
+        val resolved = pm.queryIntentActivities(mainIntent, 0)
+        val savedAllowed = OverlayPrefs.getAllowedApps(this)
+
+        data class AppChoice(val label: String, val pkg: String, var selected: Boolean)
+
+        val seen = HashSet<String>()
+        val choices = resolved.mapNotNull { info ->
+            val pkg = info.activityInfo?.packageName ?: return@mapNotNull null
+            if (pkg == packageName || !seen.add(pkg)) return@mapNotNull null
+            val label = info.loadLabel(pm)?.toString()?.ifBlank { pkg } ?: pkg
+            AppChoice(label = label, pkg = pkg, selected = pkg in savedAllowed)
+        }.sortedWith(compareByDescending<AppChoice> { it.selected }.thenBy { it.label.lowercase(Locale.ROOT) })
+
+        if (choices.isEmpty()) {
+            Toast.makeText(this, "No launchable apps found", Toast.LENGTH_SHORT).show()
+            return
+        }
+
+        val labels = choices.map { it.label }.toTypedArray()
+        val checked = BooleanArray(choices.size) { choices[it].selected }
+
+        AlertDialog.Builder(this)
+            .setTitle("Active Apps for Auto-Scan")
+            .setMultiChoiceItems(labels, checked) { _, which, isChecked ->
+                checked[which] = isChecked
+            }
+            .setPositiveButton("Save") { _, _ ->
+                val newAllowed = LinkedHashSet<String>()
+                for (i in choices.indices) {
+                    if (checked[i]) newAllowed.add(choices[i].pkg)
+                }
+                OverlayPrefs.setAllowedApps(this, newAllowed)
+                if (newAllowed.isNotEmpty() && !switchAppFilter.isChecked) {
+                    switchAppFilter.isChecked = true
+                    OverlayPrefs.setAppFilterEnabled(this, true)
+                }
+                updateSelectedAppsButtonText()
+                notifyServiceRefreshSettings()
+                Toast.makeText(
+                    this,
+                    if (newAllowed.isEmpty()) "Auto-scan active for all apps"
+                    else "Auto-scan limited to ${newAllowed.size} selected app(s)",
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
     }
 
     private fun showAddOrEditCustomReadingDialog(initialWord: String, initialReading: String) {
@@ -657,9 +850,30 @@ class MainActivity : AppCompatActivity() {
 
         btnClearAllVocab.setOnClickListener {
             AlertDialog.Builder(this)
-                .setTitle("Clear Word List?")
-                .setMessage("This will delete all saved kanji words from your local database.")
-                .setPositiveButton("Clear All") { _, _ ->
+                .setTitle("Clean or Clear Word List?")
+                .setMessage(
+                    "• Clean OCR Noise: removes stray 1-character non-dictionary fragments (like 呼, 警, 未) while keeping all real words & learned kanji.\n\n" +
+                        "• Clear All: deletes every saved word."
+                )
+                .setPositiveButton("Clean OCR Noise") { _, _ ->
+                    uiScope.launch(Dispatchers.IO) {
+                        OfflineDictionary.ensureLoaded(this@MainActivity)
+                        val removed = VocabDatabase.getInstance(this@MainActivity).deleteNoiseEntries { w ->
+                            OfflineDictionary.isKnownWordOrName(w)
+                        }
+                        withContext(Dispatchers.Main) {
+                            reloadVocabList()
+                            reloadDashboard()
+                            Toast.makeText(
+                                this@MainActivity,
+                                if (removed == 0) "Word List is already clean!"
+                                else "Removed $removed OCR noise fragment(s)!",
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        }
+                    }
+                }
+                .setNeutralButton("Clear All") { _, _ ->
                     uiScope.launch(Dispatchers.IO) {
                         VocabDatabase.getInstance(this@MainActivity).clearAll()
                         withContext(Dispatchers.Main) {
@@ -698,17 +912,295 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun refreshEnModelUi() {
+        uiScope.launch {
+            val ready = EnglishTranslator.checkModelStatus()
+            if (ready) {
+                tvEnModelStatus.text = "Offline JA→EN model: Ready (~30 MB installed)"
+                tvEnModelStatus.setTextColor(ContextCompat.getColor(this@MainActivity, R.color.accent_emerald))
+                btnDownloadEnModel.isEnabled = false
+                btnDownloadEnModel.text = "Ready"
+            } else if (EnglishTranslator.isDownloading) {
+                tvEnModelStatus.text = "Offline JA→EN model: Downloading..."
+                tvEnModelStatus.setTextColor(ContextCompat.getColor(this@MainActivity, R.color.accent_amber))
+                btnDownloadEnModel.isEnabled = false
+                btnDownloadEnModel.text = "..."
+            } else {
+                tvEnModelStatus.text = "Offline JA→EN model: Not downloaded (~30 MB)"
+                tvEnModelStatus.setTextColor(ContextCompat.getColor(this@MainActivity, R.color.text_secondary))
+                btnDownloadEnModel.isEnabled = true
+                btnDownloadEnModel.text = "Download"
+            }
+        }
+    }
+
+    private fun triggerEnModelDownload() {
+        tvEnModelStatus.text = "Offline JA→EN model: Downloading (~30 MB)..."
+        tvEnModelStatus.setTextColor(ContextCompat.getColor(this, R.color.accent_amber))
+        btnDownloadEnModel.isEnabled = false
+        btnDownloadEnModel.text = "..."
+        uiScope.launch {
+            val ok = EnglishTranslator.ensureModelDownloaded()
+            if (ok) {
+                Toast.makeText(this@MainActivity, "Offline JA→EN translation model ready!", Toast.LENGTH_SHORT).show()
+            } else {
+                Toast.makeText(this@MainActivity, "Model download failed — check internet connection", Toast.LENGTH_LONG).show()
+            }
+            refreshEnModelUi()
+        }
+    }
+
+    private fun setupQuizTab() {
+        chipGroupQuizPool.setOnCheckedStateChangeListener { _, checkedIds ->
+            quizPool = when (checkedIds.firstOrNull()) {
+                R.id.chipQuizMastered -> QuizPool.MASTERED
+                R.id.chipQuizAll -> QuizPool.ALL
+                else -> QuizPool.LEARNING
+            }
+            startNewQuizSession()
+        }
+
+        chipGroupQuizMode.setOnCheckedStateChangeListener { _, checkedIds ->
+            quizMode = when (checkedIds.firstOrNull()) {
+                R.id.chipQuizModeMeaning -> QuizMode.MEANING
+                else -> QuizMode.READING
+            }
+            startNewQuizSession()
+        }
+
+        btnQuizHint.setOnClickListener {
+            tvQuizHint.visibility = View.VISIBLE
+            btnQuizHint.visibility = View.INVISIBLE
+        }
+
+        btnQuizSpeak.setOnClickListener {
+            val q = quizQuestions.getOrNull(quizIndex) ?: return@setOnClickListener
+            speakJapanese(q.entry.reading.ifBlank { q.entry.word })
+        }
+
+        for (idx in quizChoiceButtons.indices) {
+            quizChoiceButtons[idx].setOnClickListener {
+                onQuizChoiceSelected(idx)
+            }
+        }
+
+        btnQuizMarkLearned.setOnClickListener {
+            val q = quizQuestions.getOrNull(quizIndex) ?: return@setOnClickListener
+            val targetMastered = !q.entry.mastered
+            uiScope.launch(Dispatchers.IO) {
+                VocabDatabase.getInstance(this@MainActivity).setMastered(q.entry.word, targetMastered)
+                withContext(Dispatchers.Main) {
+                    val updatedEntry = q.entry.copy(mastered = targetMastered)
+                    quizQuestions = quizQuestions.toMutableList().also { list ->
+                        list[quizIndex] = q.copy(entry = updatedEntry)
+                    }
+                    if (targetMastered) {
+                        quizCorrectUnmastered.remove(q.entry.word)
+                    }
+                    btnQuizMarkLearned.text = if (targetMastered) "✓ Learned" else "Mark Learned ✓"
+                    Toast.makeText(
+                        this@MainActivity,
+                        if (targetMastered) "Marked 「${q.entry.word}」 as Learned!" else "Moved 「${q.entry.word}」 back to Learning",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+            }
+        }
+
+        btnQuizNext.setOnClickListener {
+            quizIndex++
+            if (quizIndex >= quizQuestions.size) {
+                showQuizSummary()
+            } else {
+                renderCurrentQuizQuestion()
+            }
+        }
+
+        btnQuizBulkMaster.setOnClickListener {
+            val wordsToMaster = quizCorrectUnmastered.toList()
+            if (wordsToMaster.isEmpty()) return@setOnClickListener
+            uiScope.launch(Dispatchers.IO) {
+                VocabDatabase.getInstance(this@MainActivity).markWordsMasteredBatch(wordsToMaster)
+                withContext(Dispatchers.Main) {
+                    quizCorrectUnmastered.clear()
+                    btnQuizBulkMaster.visibility = View.GONE
+                    Toast.makeText(
+                        this@MainActivity,
+                        "Marked ${wordsToMaster.size} word(s) as Learned!",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                    reloadDashboard()
+                }
+            }
+        }
+
+        btnQuizRestart.setOnClickListener {
+            startNewQuizSession()
+        }
+    }
+
+    private fun startNewQuizSession() {
+        val pool = quizPool
+        val mode = quizMode
+        uiScope.launch(Dispatchers.IO) {
+            val allEntries = VocabDatabase.getInstance(this@MainActivity)
+                .queryEntries(query = "", filter = VocabFilter.ALL, sort = VocabSort.MOST_SEEN)
+            val generated = KanjiQuizEngine.generateSession(
+                allEntries = allEntries,
+                pool = pool,
+                mode = mode,
+                count = 10
+            )
+            withContext(Dispatchers.Main) {
+                quizQuestions = generated
+                quizIndex = 0
+                quizScore = 0
+                quizStreak = 0
+                quizBestStreak = 0
+                quizAnswered = false
+                quizCorrectUnmastered.clear()
+
+                if (generated.isEmpty()) {
+                    containerQuizActive.visibility = View.GONE
+                    cardQuizSummary.visibility = View.GONE
+                    cardQuizEmpty.visibility = View.VISIBLE
+                    tvQuizProgressBadge.text = "0 / 0 · 🔥 0"
+                    tvQuizEmptyMsg.text = when (pool) {
+                        QuizPool.MASTERED -> "No learned words yet.\n\nSwitch to the 'Learning' chip above to quiz your discovered kanji and mark them Learned!"
+                        QuizPool.LEARNING -> "All caught up — no unmastered words in this mode!\n\nPlay Gakumas to discover more kanji or review your 'Learned' words."
+                        QuizPool.ALL -> "No saved kanji words yet.\n\nStart FuriLens and play Gakumas — every detected kanji word will unlock here for quizzes!"
+                    }
+                } else {
+                    cardQuizEmpty.visibility = View.GONE
+                    cardQuizSummary.visibility = View.GONE
+                    containerQuizActive.visibility = View.VISIBLE
+                    renderCurrentQuizQuestion()
+                }
+            }
+        }
+    }
+
+    private fun renderCurrentQuizQuestion() {
+        val q = quizQuestions.getOrNull(quizIndex) ?: return
+        quizAnswered = false
+
+        tvQuizProgressBadge.text = "${quizIndex + 1} / ${quizQuestions.size} · 🔥 $quizStreak"
+        val jlpt = OfflineDictionary.lookupJlptLevel(q.entry.word)
+        val jlptTag = if (!jlpt.isNullOrBlank()) "$jlpt · " else ""
+        val modePrompt = if (quizMode == QuizMode.READING) "Pick the hiragana reading" else "Pick the English meaning"
+        tvQuizMeta.text = "$jlptTag seen ×${q.entry.seenCount} · $modePrompt"
+        tvQuizPrompt.text = q.promptWord
+        tvQuizHint.text = q.hintText
+        tvQuizHint.visibility = View.GONE
+        btnQuizHint.visibility = View.VISIBLE
+        containerQuizAnswerBar.visibility = View.GONE
+        btnQuizMarkLearned.text = if (q.entry.mastered) "✓ Learned" else "Mark Learned ✓"
+        btnQuizNext.text = if (quizIndex == quizQuestions.lastIndex) "See Results →" else "Next Question →"
+
+        val cardBg = ContextCompat.getColor(this, R.color.surface_card)
+        val cardStroke = ContextCompat.getColor(this, R.color.surface_stroke)
+        val textPrimary = ContextCompat.getColor(this, R.color.text_primary)
+
+        for (i in quizChoiceButtons.indices) {
+            val btn = quizChoiceButtons[i]
+            val choiceText = q.choices.getOrNull(i)
+            if (choiceText != null) {
+                btn.visibility = View.VISIBLE
+                btn.text = choiceText
+                btn.isEnabled = true
+                btn.backgroundTintList = ColorStateList.valueOf(cardBg)
+                btn.strokeColor = ColorStateList.valueOf(cardStroke)
+                btn.setTextColor(textPrimary)
+            } else {
+                btn.visibility = View.GONE
+            }
+        }
+    }
+
+    private fun onQuizChoiceSelected(selectedIdx: Int) {
+        if (quizAnswered) return
+        val q = quizQuestions.getOrNull(quizIndex) ?: return
+        quizAnswered = true
+
+        val isCorrect = selectedIdx == q.correctIndex
+        if (isCorrect) {
+            quizScore++
+            quizStreak++
+            if (quizStreak > quizBestStreak) quizBestStreak = quizStreak
+            if (!q.entry.mastered) quizCorrectUnmastered.add(q.entry.word)
+        } else {
+            quizStreak = 0
+        }
+
+        tvQuizProgressBadge.text = "${quizIndex + 1} / ${quizQuestions.size} · 🔥 $quizStreak"
+
+        val emerald = ContextCompat.getColor(this, R.color.accent_emerald)
+        val emeraldDim = ContextCompat.getColor(this, R.color.accent_emerald_dim)
+        val rose = ContextCompat.getColor(this, R.color.accent_rose)
+        val roseDim = Color.parseColor("#3B1522")
+
+        for (i in quizChoiceButtons.indices) {
+            val btn = quizChoiceButtons[i]
+            btn.isEnabled = false
+            when {
+                i == q.correctIndex -> {
+                    btn.backgroundTintList = ColorStateList.valueOf(emeraldDim)
+                    btn.strokeColor = ColorStateList.valueOf(emerald)
+                    btn.setTextColor(emerald)
+                }
+                i == selectedIdx && !isCorrect -> {
+                    btn.backgroundTintList = ColorStateList.valueOf(roseDim)
+                    btn.strokeColor = ColorStateList.valueOf(rose)
+                    btn.setTextColor(rose)
+                }
+            }
+        }
+
+        tvQuizHint.visibility = View.VISIBLE
+        btnQuizHint.visibility = View.INVISIBLE
+        containerQuizAnswerBar.visibility = View.VISIBLE
+
+        if (isCorrect) {
+            tvQuizFeedback.text = "✓ Correct!  ${q.entry.word} (${q.entry.reading})"
+            tvQuizFeedback.setTextColor(emerald)
+        } else {
+            tvQuizFeedback.text = "✕ Answer: ${q.choices[q.correctIndex]}  ·  ${q.entry.reading}"
+            tvQuizFeedback.setTextColor(rose)
+        }
+    }
+
+    private fun showQuizSummary() {
+        containerQuizActive.visibility = View.GONE
+        cardQuizEmpty.visibility = View.GONE
+        cardQuizSummary.visibility = View.VISIBLE
+
+        val total = quizQuestions.size.coerceAtLeast(1)
+        val pct = ((quizScore * 100f) / total).roundToInt()
+        tvQuizScoreBig.text = "$quizScore / $total ($pct%)"
+        tvQuizSummaryDetail.text = "Best streak: 🔥 $quizBestStreak"
+
+        if (quizCorrectUnmastered.isNotEmpty()) {
+            btnQuizBulkMaster.visibility = View.VISIBLE
+            btnQuizBulkMaster.text = "Mark ${quizCorrectUnmastered.size} Correct Word(s) as Learned ✓"
+        } else {
+            btnQuizBulkMaster.visibility = View.GONE
+        }
+    }
+
     private fun warmUpDictionaries() {
         uiScope.launch {
             try {
                 val j1 = launch { FuriganaEngine.warmUp() }
                 val j2 = launch { OfflineDictionary.ensureLoaded(this@MainActivity) }
                 val j3 = launch(Dispatchers.IO) {
-                    VocabDatabase.getInstance(this@MainActivity).loadCustomReadingsIntoCache()
+                    val db = VocabDatabase.getInstance(this@MainActivity)
+                    db.loadCustomReadingsIntoCache()
+                    db.loadMasteredWordsIntoCache()
                 }
                 j1.join()
                 j2.join()
                 j3.join()
+                refreshEnModelUi()
 
                 val backfilled = withContext(Dispatchers.IO) {
                     VocabDatabase.getInstance(this@MainActivity).backfillMissingDefinitions { word, oldReading ->

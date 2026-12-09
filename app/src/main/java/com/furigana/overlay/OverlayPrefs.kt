@@ -17,6 +17,10 @@ object OverlayPrefs {
     private const val KEY_ZONE_TOP = "zone_top"
     private const val KEY_ZONE_RIGHT = "zone_right"
     private const val KEY_ZONE_BOTTOM = "zone_bottom"
+    private const val KEY_APP_FILTER_ENABLED = "app_filter_enabled"
+    private const val KEY_ALLOWED_APPS = "allowed_apps"
+    private const val KEY_HIDE_MASTERED = "hide_mastered"
+    private const val KEY_ENGLISH_OVERLAY_MODE = "english_overlay_mode"
 
     private fun prefs(context: Context): SharedPreferences =
         context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
@@ -105,5 +109,33 @@ object OverlayPrefs {
             .putFloat(KEY_ZONE_RIGHT, r)
             .putFloat(KEY_ZONE_BOTTOM, b)
             .apply()
+    }
+
+    fun isAppFilterEnabled(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_APP_FILTER_ENABLED, false)
+
+    fun setAppFilterEnabled(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_APP_FILTER_ENABLED, enabled).apply()
+    }
+
+    fun getAllowedApps(context: Context): Set<String> =
+        prefs(context).getStringSet(KEY_ALLOWED_APPS, emptySet())?.toSet() ?: emptySet()
+
+    fun setAllowedApps(context: Context, packages: Set<String>) {
+        prefs(context).edit().putStringSet(KEY_ALLOWED_APPS, HashSet(packages)).apply()
+    }
+
+    fun isHideMasteredEnabled(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_HIDE_MASTERED, false)
+
+    fun setHideMasteredEnabled(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_HIDE_MASTERED, enabled).apply()
+    }
+
+    fun isEnglishOverlayMode(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_ENGLISH_OVERLAY_MODE, false)
+
+    fun setEnglishOverlayMode(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_ENGLISH_OVERLAY_MODE, enabled).apply()
     }
 }
