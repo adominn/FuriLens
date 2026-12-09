@@ -62,6 +62,13 @@ class WeeklyActivityChartView @JvmOverloads constructor(
         invalidate()
     }
 
+    fun setBarColors(barColor: Int, todayBarColor: Int) {
+        barPaint.color = barColor
+        todayBarPaint.color = todayBarColor
+        todayLabelPaint.color = todayBarColor
+        invalidate()
+    }
+
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         if (days.isEmpty()) return

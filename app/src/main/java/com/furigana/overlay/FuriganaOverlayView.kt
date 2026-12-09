@@ -100,13 +100,13 @@ class FuriganaOverlayView(context: Context) : View(context) {
 
     private val enCardBgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.FILL
-        color = Color.argb(232, 13, 19, 32)
+        color = Color.argb(246, 14, 20, 34)
     }
 
     private val enCardBorderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
-        strokeWidth = 1.0f * density
-        color = Color.argb(150, 56, 189, 248)
+        strokeWidth = 0.85f * density
+        color = Color.argb(130, 56, 189, 248)
     }
 
     private val enTextPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -405,42 +405,48 @@ class FuriganaOverlayView(context: Context) : View(context) {
     }
 
     private fun drawTranslatedBlocks(canvas: Canvas, viewW: Float, viewH: Float) {
-        val padH = 6f * density
-        val padV = 4f * density
-        val radius = 7f * density
-        val margin = 4f * density
+        val padH = 4.5f * density
+        val padV = 2.5f * density
+        val radius = 5.5f * density
+        val margin = 3f * density
 
         for (block in translatedBlocks) {
             val text = block.translatedText.trim()
             if (text.isEmpty()) continue
 
             val orig = block.bounds
-            // Give short Japanese buttons/cards a comfortable minimum width for English text
-            val minW = min(viewW - margin * 2f, max(orig.width() + padH * 2f, 96f * density))
-            val targetW = min(viewW - margin * 2f, max(minW, orig.width() + padH * 2f))
-            val innerW = (targetW - padH * 2f).toInt().coerceAtLeast(32)
+            // Keep EN cards tight to the Japanese element they cover instead of fixed 96dp bloat
+            val minW = min(viewW - margin * 2f, max(orig.width() + padH * 2f, 38f * density))
+            val targetW = min(viewW - margin * 2f, max(minW, orig.width() * 1.18f + padH * 2f))
+            val innerW = (targetW - padH * 2f).toInt().coerceAtLeast(28)
 
-            // Auto-fit English text size so it fits nicely inside (or cleanly covers) the Japanese box
-            val maxStartSp = (14.5f * fontScale).coerceIn(10f, 20f)
-            val minSp = 9.0f
-            var chosenSize = spToPx(maxStartSp)
+            val maxStartSize = min(orig.height() * 0.62f, spToPx(13.0f * fontScale))
+                .safeCoerceIn(spToPx(8.0f), spToPx(15.5f))
+            val minSize = spToPx(7.5f)
+            val stepPx = spToPx(0.75f)
+            var chosenSize = maxStartSize
             var layout = buildStaticLayout(text, innerW, chosenSize)
-            val maxComfortableH = max(orig.height() * 1.45f, spToPx(24f))
+            val maxComfortableH = max(orig.height() * 1.25f, spToPx(18f))
 
-            while (layout.height + padV * 2f > maxComfortableH && chosenSize > spToPx(minSp)) {
-                chosenSize -= spToPx(1.0f)
+            while (layout.height + padV * 2f > maxComfortableH && chosenSize > minSize) {
+                chosenSize = max(minSize, chosenSize - stepPx)
                 layout = buildStaticLayout(text, innerW, chosenSize)
             }
 
-            // Shrink width neatly for short single-line labels so we don't cover unnecessary area
+            // Shrink width cleanly around actual rendered lines so adjacent labels don't collide
             val actualTextW = if (layout.lineCount == 1) {
                 min(innerW.toFloat(), layout.getLineWidth(0))
             } else {
-                innerW.toFloat()
+                var maxLineW = 0f
+                for (i in 0 until layout.lineCount) {
+                    maxLineW = max(maxLineW, layout.getLineWidth(i))
+                }
+                maxLineW.coerceAtLeast(orig.width())
             }
-            val boxW = max(orig.width() + 4f * density, actualTextW + padH * 2f)
+
+            val boxW = max(orig.width() + 2f * density, actualTextW + padH * 2f)
                 .coerceAtMost(viewW - margin * 2f)
-            val boxH = max(orig.height() + 4f * density, layout.height + padV * 2f)
+            val boxH = max(orig.height() + 2f * density, layout.height + padV * 2f)
                 .coerceAtMost(viewH - margin * 2f)
 
             val left = (orig.centerX() - boxW / 2f)
@@ -449,13 +455,22 @@ class FuriganaOverlayView(context: Context) : View(context) {
                 .coerceIn(margin, max(margin, viewH - boxH - margin))
 
             val cardRect = RectF(left, top, left + boxW, top + boxH)
+
+            // Vertical collision avoidance so English cover cards never stack on top of each other
+            for (existing in placedPills) {
+                if (RectF.intersects(cardRect, existing)) {
+                    val shiftedTop = (existing.bottom + 2.5f * density)
+                        .coerceIn(margin, max(margin, viewH - boxH - margin))
+                    cardRect.offsetTo(cardRect.left, shiftedTop)
+                }
+            }
             placedPills.add(cardRect)
 
             canvas.drawRoundRect(cardRect, radius, radius, enCardBgPaint)
             canvas.drawRoundRect(cardRect, radius, radius, enCardBorderPaint)
 
             val textY = cardRect.top + ((cardRect.height() - layout.height) / 2f).coerceAtLeast(padV)
-            val textX = cardRect.left + padH
+            val textX = cardRect.left + ((cardRect.width() - actualTextW) / 2f).coerceAtLeast(padH)
             canvas.save()
             canvas.clipRect(cardRect)
             canvas.translate(textX, textY)

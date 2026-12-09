@@ -14,6 +14,14 @@ data class DictEntry(
     val english: String
 )
 
+data class JlptKanjiInfo(
+    val kanji: String,
+    val level: String,
+    val strokes: Int,
+    val reading: String,
+    val english: String
+)
+
 /**
  * Low-memory, instant-startup offline Japanese dictionary backed by a pre-indexed
  * read-only SQLite asset (`furilens_dict.db` with WITHOUT ROWID B-trees) + hot LRU caches.
@@ -25,7 +33,8 @@ object OfflineDictionary {
 
     private const val TAG = "FuriLensDict"
     private const val ASSET_DB_NAME = "furilens_dict.db"
-    private const val LOCAL_DB_NAME = "furilens_dict_v1.db"
+    private const val OLD_LOCAL_DB_NAME = "furilens_dict_v1.db"
+    private const val LOCAL_DB_NAME = "furilens_dict_v2.db"
 
     private val MISSING_ENTRY = DictEntry("", "")
     private const val MISSING_STR = ""
@@ -38,6 +47,7 @@ object OfflineDictionary {
     private val nameCache = LruCache<String, DictEntry>(1_024)
     private val kanjiCache = LruCache<String, DictEntry>(1_024)
     private val jlptCache = LruCache<String, String>(2_048)
+    private val jlptChartCache = LinkedHashMap<String, List<JlptKanjiInfo>>()
 
     val isLoaded: Boolean
         get() = db?.isOpen == true
@@ -48,6 +58,10 @@ object OfflineDictionary {
         synchronized(loadLock) {
             if (isLoaded) return@synchronized
             try {
+                val oldFile = File(appContext.filesDir, OLD_LOCAL_DB_NAME)
+                if (oldFile.exists()) {
+                    oldFile.delete()
+                }
                 val outFile = File(appContext.filesDir, LOCAL_DB_NAME)
                 if (!outFile.exists() || outFile.length() < 1_000_000L) {
                     val tmpFile = File(appContext.filesDir, "$LOCAL_DB_NAME.tmp")
@@ -117,14 +131,69 @@ object OfflineDictionary {
 
         val database = db ?: return null
         val found = try {
-            database.rawQuery("SELECT level FROM jlpt WHERE word = ? LIMIT 1", arrayOf(word)).use { c ->
+            val fromWords = database.rawQuery(
+                "SELECT level FROM jlpt WHERE word = ? LIMIT 1",
+                arrayOf(word)
+            ).use { c ->
                 if (c.moveToFirst()) c.getString(0) else null
+            }
+            if (fromWords != null || word.length != 1) {
+                fromWords
+            } else {
+                database.rawQuery(
+                    "SELECT level FROM jlpt_kanji WHERE ch = ? LIMIT 1",
+                    arrayOf(word)
+                ).use { c ->
+                    if (c.moveToFirst()) c.getString(0) else null
+                }
             }
         } catch (_: Exception) {
             null
         }
         jlptCache.put(word, found ?: MISSING_STR)
         return found
+    }
+
+    fun getJlptKanjiChart(level: String): List<JlptKanjiInfo> {
+        synchronized(jlptChartCache) {
+            jlptChartCache[level]?.let { return it }
+        }
+        val database = db ?: return emptyList()
+        val list = try {
+            database.rawQuery(
+                """
+                SELECT j.ch, j.strokes, COALESCE(k.reading, ''), COALESCE(k.english, '')
+                FROM jlpt_kanji j
+                LEFT JOIN kanji k ON k.ch = j.ch
+                WHERE j.level = ?
+                ORDER BY j.sort_order ASC
+                """.trimIndent(),
+                arrayOf(level)
+            ).use { c ->
+                val result = ArrayList<JlptKanjiInfo>(c.count.coerceAtLeast(16))
+                while (c.moveToNext()) {
+                    result.add(
+                        JlptKanjiInfo(
+                            kanji = c.getString(0),
+                            level = level,
+                            strokes = c.getInt(1),
+                            reading = c.getString(2),
+                            english = c.getString(3)
+                        )
+                    )
+                }
+                result
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to query JLPT kanji chart for $level", e)
+            emptyList()
+        }
+        if (list.isNotEmpty()) {
+            synchronized(jlptChartCache) {
+                jlptChartCache[level] = list
+            }
+        }
+        return list
     }
 
     /**

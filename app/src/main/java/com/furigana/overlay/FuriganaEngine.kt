@@ -78,15 +78,8 @@ object FuriganaEngine {
         // so inter-line gap clearance reflects real ink whitespace!
         val validLines = mutableListOf<Pair<Text.Line, List<Text.Symbol>>>()
         val allLineBoxes = mutableListOf<RectF>()
-        val blockRegions = mutableListOf<TextBlockRegion>()
+        val rawLineRegions = mutableListOf<BoxRegion>()
         for (block in visionText.textBlocks) {
-            val blockTextParts = mutableListOf<String>()
-            var bLeft = Float.MAX_VALUE
-            var bTop = Float.MAX_VALUE
-            var bRight = -Float.MAX_VALUE
-            var bBottom = -Float.MAX_VALUE
-            var blockHasValidLine = false
-
             for (line in block.lines) {
                 val lineSymbols = mutableListOf<Text.Symbol>()
                 for (element in line.elements) {
@@ -117,30 +110,28 @@ object FuriganaEngine {
                         continue
                     }
                     allLineBoxes.add(tightBox)
-                    if (tightBox.left < bLeft) bLeft = tightBox.left
-                    if (tightBox.top < bTop) bTop = tightBox.top
-                    if (tightBox.right > bRight) bRight = tightBox.right
-                    if (tightBox.bottom > bBottom) bBottom = tightBox.bottom
                     val lineTxt = line.text.trim()
                     if (lineTxt.isNotEmpty()) {
-                        blockTextParts.add(lineTxt)
-                        blockHasValidLine = true
+                        rawLineRegions.add(
+                            BoxRegion(
+                                text = lineTxt,
+                                left = tightBox.left,
+                                top = tightBox.top,
+                                right = tightBox.right,
+                                bottom = tightBox.bottom
+                            )
+                        )
                     }
                 }
                 validLines.add(Pair(line, lineSymbols))
             }
+        }
 
-            if (blockHasValidLine && blockTextParts.isNotEmpty()) {
-                val joinedBlock = blockTextParts.joinToString("")
-                if (containsJapanese(joinedBlock) && bRight > bLeft && bBottom > bTop) {
-                    blockRegions.add(
-                        TextBlockRegion(
-                            text = joinedBlock,
-                            bounds = RectF(bLeft, bTop, bRight, bBottom)
-                        )
-                    )
-                }
-            }
+        val blockRegions = mergeTextRegions(rawLineRegions).map { r ->
+            TextBlockRegion(
+                text = r.text,
+                bounds = RectF(r.left, r.top, r.right, r.bottom)
+            )
         }
 
         val items = mutableListOf<FuriganaItem>()
@@ -162,13 +153,99 @@ object FuriganaEngine {
         ScanResult(items, words.values.toList(), blockRegions)
     }
 
-    private fun containsJapanese(text: String): Boolean {
+    internal fun containsJapanese(text: String): Boolean {
         for (ch in text) {
             if (FuriganaAligner.isKanji(ch) || ch in '\u3040'..'\u309F' || ch in '\u30A0'..'\u30FF') {
                 return true
             }
         }
         return false
+    }
+
+    private val NUMERIC_OR_VALUE_REGEX = Regex("^[0-9０-９.,/%+:〜\\-]+$")
+
+    /**
+     * Merges adjacent OCR line/block fragments belonging to the same UI label or dialogue box
+     * (e.g. stacked headers like プロデュース + 完了, or same-line splits like あと + 120),
+     * then drops regions containing no Japanese text.
+     */
+    internal fun mergeTextRegions(regions: List<BoxRegion>): List<BoxRegion> {
+        if (regions.isEmpty()) return emptyList()
+        val working = regions
+            .filter { it.text.isNotBlank() && it.width > 0f && it.height > 0f }
+            .sortedWith(compareBy<BoxRegion> { it.top }.thenBy { it.left })
+            .toMutableList()
+
+        var changed = true
+        while (changed && working.size > 1) {
+            changed = false
+            var i = 0
+            while (i < working.size) {
+                var j = i + 1
+                while (j < working.size) {
+                    val merged = tryMergePair(working[i], working[j])
+                    if (merged != null) {
+                        working[i] = merged
+                        working.removeAt(j)
+                        changed = true
+                    } else {
+                        j++
+                    }
+                }
+                i++
+            }
+        }
+
+        return working
+            .filter { containsJapanese(it.text) }
+            .sortedWith(compareBy<BoxRegion> { it.top }.thenBy { it.left })
+    }
+
+    private fun tryMergePair(a: BoxRegion, b: BoxRegion): BoxRegion? {
+        val vOverlap = minOf(a.bottom, b.bottom) - maxOf(a.top, b.top)
+        val minH = minOf(a.height, b.height).coerceAtLeast(1f)
+        val maxH = maxOf(a.height, b.height).coerceAtLeast(1f)
+        val hGap = if (a.left <= b.left) b.left - a.right else a.left - b.right
+
+        // 1. Same-line horizontal merge (e.g. あと + 120)
+        if (vOverlap >= minH * 0.5f && hGap <= maxH * 1.1f && hGap >= -maxH * 0.35f) {
+            val aHasJp = containsJapanese(a.text)
+            val bHasJp = containsJapanese(b.text)
+            val bothJp = aHasJp && bHasJp
+            val oneJpOneNumeric = (aHasJp && NUMERIC_OR_VALUE_REGEX.matches(b.text.trim())) ||
+                (bHasJp && NUMERIC_OR_VALUE_REGEX.matches(a.text.trim()))
+            if (bothJp || oneJpOneNumeric) {
+                val (first, second) = if (a.left <= b.left) a to b else b to a
+                return BoxRegion(
+                    text = first.text + second.text,
+                    left = minOf(a.left, b.left),
+                    top = minOf(a.top, b.top),
+                    right = maxOf(a.right, b.right),
+                    bottom = maxOf(a.bottom, b.bottom)
+                )
+            }
+        }
+
+        // 2. Multi-line vertical merge (e.g. プロデュース + 完了, or stacked dialogue lines)
+        val aIsVerticalCol = a.height > a.width * 2.2f
+        val bIsVerticalCol = b.height > b.width * 2.2f
+        if (!aIsVerticalCol && !bIsVerticalCol && containsJapanese(a.text) && containsJapanese(b.text)) {
+            val hOverlap = minOf(a.right, b.right) - maxOf(a.left, b.left)
+            val minW = minOf(a.width, b.width).coerceAtLeast(1f)
+            val vGap = if (a.centerY <= b.centerY) b.top - a.bottom else a.top - b.bottom
+            if (hOverlap >= minW * 0.35f && vGap <= minH * 0.9f && vGap >= -minH * 0.4f) {
+                val (upper, lower) = if (a.top <= b.top) a to b else b to a
+                return BoxRegion(
+                    text = upper.text + lower.text,
+                    left = minOf(a.left, b.left),
+                    top = minOf(a.top, b.top),
+                    right = maxOf(a.right, b.right),
+                    bottom = maxOf(a.bottom, b.bottom)
+                )
+            }
+        }
+
+        return null
     }
 
     private fun isOwnOverlayArtifact(box: RectF, excludeRects: List<RectF>): Boolean {

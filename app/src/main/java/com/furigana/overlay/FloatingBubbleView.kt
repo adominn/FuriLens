@@ -7,6 +7,7 @@ import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.MotionEvent
+import android.view.View
 import android.view.ViewConfiguration
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -33,6 +34,8 @@ class FloatingBubbleView(
     private val density = context.resources.displayMetrics.density
     private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
     private var dimmedForInactiveApp = false
+    private var isCompact = false
+    private var isEnModeActive = false
 
     private val scanButton: TextView
     private val autoBadge: TextView
@@ -245,21 +248,72 @@ class FloatingBubbleView(
         }
     }
 
+    fun applyAppearancePrefs(
+        showAuto: Boolean,
+        showPeek: Boolean,
+        showEnglish: Boolean,
+        compact: Boolean
+    ) {
+        isCompact = compact
+        autoBadge.visibility = if (showAuto) View.VISIBLE else View.GONE
+        peekBadge.visibility = if (showPeek) View.VISIBLE else View.GONE
+        enBadge.visibility = if (showEnglish) View.VISIBLE else View.GONE
+
+        val circlePx = ((if (compact) 38f else 46f) * density).toInt()
+        (scanButton.layoutParams as? LayoutParams)?.let { lp ->
+            lp.width = circlePx
+            lp.height = circlePx
+            scanButton.layoutParams = lp
+        }
+        scanButton.textSize = when {
+            isEnModeActive -> if (compact) 12.5f else 14.5f
+            else -> if (compact) 15f else 18f
+        }
+
+        val padH = ((if (compact) 5.5f else 7f) * density).toInt()
+        val padV = ((if (compact) 1.5f else 2.5f) * density).toInt()
+        val autoGap = ((if (compact) 2f else 4f) * density).toInt()
+        val badgeGap = ((if (compact) 2f else 3f) * density).toInt()
+
+        autoBadge.setPadding(padH, padV, padH, padV)
+        autoBadge.textSize = if (compact) 8.5f else 9.5f
+        (autoBadge.layoutParams as? LayoutParams)?.let { lp ->
+            lp.topMargin = autoGap
+            autoBadge.layoutParams = lp
+        }
+
+        peekBadge.setPadding(padH, padV, padH, padV)
+        peekBadge.textSize = if (compact) 8.0f else 9.0f
+        (peekBadge.layoutParams as? LayoutParams)?.let { lp ->
+            lp.topMargin = badgeGap
+            peekBadge.layoutParams = lp
+        }
+
+        enBadge.setPadding(padH, padV, padH, padV)
+        enBadge.textSize = if (compact) 8.0f else 9.0f
+        (enBadge.layoutParams as? LayoutParams)?.let { lp ->
+            lp.topMargin = badgeGap
+            enBadge.layoutParams = lp
+        }
+        requestLayout()
+    }
+
     fun setEnglishModeState(enabled: Boolean) {
+        isEnModeActive = enabled
         if (enabled) {
             enBg.setColor(Color.argb(240, 49, 27, 94))
             enBg.setStroke((1.5f * density).toInt(), Color.parseColor("#A78BFA"))
             enBadge.setTextColor(Color.parseColor("#DDD6FE"))
             enBadge.text = "EN ●"
             scanButton.text = "EN"
-            scanButton.textSize = 14.5f
+            scanButton.textSize = if (isCompact) 12.5f else 14.5f
         } else {
             enBg.setColor(Color.argb(220, 30, 41, 59))
             enBg.setStroke((1.2f * density).toInt(), Color.parseColor("#475569"))
             enBadge.setTextColor(Color.parseColor("#94A3B8"))
             enBadge.text = "EN"
             scanButton.text = "あ"
-            scanButton.textSize = 18f
+            scanButton.textSize = if (isCompact) 15f else 18f
         }
     }
 }

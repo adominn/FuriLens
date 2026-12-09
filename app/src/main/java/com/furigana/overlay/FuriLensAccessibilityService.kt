@@ -1,15 +1,19 @@
 package com.furigana.overlay
 
 import android.accessibilityservice.AccessibilityService
+import android.accessibilityservice.AccessibilityServiceInfo
 import android.app.KeyguardManager
 import android.content.Context
 import android.graphics.Bitmap
 import android.os.Build
 import android.os.PowerManager
 import android.os.SystemClock
+import android.provider.Settings
+import android.text.TextUtils
 import android.util.Log
 import android.view.Display
 import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityManager
 import androidx.annotation.RequiresApi
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -43,6 +47,9 @@ class FuriLensAccessibilityService : AccessibilityService() {
         @Volatile
         var onWindowEventCallback: ((packageName: String?) -> Unit)? = null
 
+        @Volatile
+        var onConnectionChangedListener: (() -> Unit)? = null
+
         private val IGNORED_SYSTEM_PACKAGES = setOf(
             "com.android.systemui",
             "com.furigana.overlay",
@@ -55,6 +62,40 @@ class FuriLensAccessibilityService : AccessibilityService() {
 
         val isEnabled: Boolean
             get() = instance != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
+
+        fun isEnabledInSystemSettings(context: Context): Boolean {
+            if (instance != null) return true
+            return try {
+                val expectedClass = FuriLensAccessibilityService::class.java.name
+                val am = context.getSystemService(Context.ACCESSIBILITY_SERVICE) as? AccessibilityManager
+                val enabledList = am?.getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_ALL_MASK)
+                if (enabledList?.any { info ->
+                        val si = info.resolveInfo?.serviceInfo
+                        si?.packageName == context.packageName && si.name == expectedClass
+                    } == true
+                ) {
+                    return true
+                }
+
+                val settingValue = Settings.Secure.getString(
+                    context.contentResolver,
+                    Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
+                ) ?: return false
+                val fullName = "${context.packageName}/$expectedClass"
+                val shortName = "${context.packageName}/.FuriLensAccessibilityService"
+                val splitter = TextUtils.SimpleStringSplitter(':')
+                splitter.setString(settingValue)
+                while (splitter.hasNext()) {
+                    val s = splitter.next()
+                    if (s.equals(fullName, ignoreCase = true) || s.equals(shortName, ignoreCase = true)) {
+                        return true
+                    }
+                }
+                false
+            } catch (_: Exception) {
+                false
+            }
+        }
     }
 
     private val screenshotExecutor = Executors.newSingleThreadExecutor()
@@ -65,6 +106,7 @@ class FuriLensAccessibilityService : AccessibilityService() {
         super.onServiceConnected()
         instance = this
         Log.i(TAG, "FuriLensAccessibilityService connected (persistent mode ready)")
+        onConnectionChangedListener?.invoke()
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
@@ -94,6 +136,7 @@ class FuriLensAccessibilityService : AccessibilityService() {
         currentForegroundPackage = null
         onWindowEventCallback = null
         screenshotExecutor.shutdownNow()
+        onConnectionChangedListener?.invoke()
         super.onDestroy()
     }
 

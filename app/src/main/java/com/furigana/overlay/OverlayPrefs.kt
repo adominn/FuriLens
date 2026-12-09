@@ -21,6 +21,19 @@ object OverlayPrefs {
     private const val KEY_ALLOWED_APPS = "allowed_apps"
     private const val KEY_HIDE_MASTERED = "hide_mastered"
     private const val KEY_ENGLISH_OVERLAY_MODE = "english_overlay_mode"
+    private const val KEY_BUBBLE_SHOW_AUTO = "bubble_show_auto"
+    private const val KEY_BUBBLE_SHOW_PEEK = "bubble_show_peek"
+    private const val KEY_BUBBLE_SHOW_EN = "bubble_show_en"
+    private const val KEY_BUBBLE_COMPACT = "bubble_compact"
+    private const val KEY_QUIZ_STATUS = "quiz_status"
+    private const val KEY_QUIZ_FOCUS = "quiz_focus"
+    private const val KEY_QUIZ_MODE = "quiz_mode"
+    private const val KEY_QUIZ_COUNT = "quiz_count"
+    private const val KEY_QUIZ_PLAY_STYLE = "quiz_play_style"
+    private const val KEY_QUIZ_TIME_SECONDS = "quiz_time_seconds"
+    private const val KEY_QUIZ_JLPT_FILTER = "quiz_jlpt_filter"
+    private const val KEY_QUIZ_GRADUATE_ENABLED = "quiz_graduate_enabled"
+    private const val KEY_QUIZ_GRADUATE_THRESHOLD = "quiz_graduate_threshold"
 
     private fun prefs(context: Context): SharedPreferences =
         context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
@@ -138,4 +151,113 @@ object OverlayPrefs {
     fun setEnglishOverlayMode(context: Context, enabled: Boolean) {
         prefs(context).edit().putBoolean(KEY_ENGLISH_OVERLAY_MODE, enabled).apply()
     }
+
+    fun isShowAutoBadge(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_BUBBLE_SHOW_AUTO, true)
+
+    fun setShowAutoBadge(context: Context, show: Boolean) {
+        prefs(context).edit().putBoolean(KEY_BUBBLE_SHOW_AUTO, show).apply()
+    }
+
+    fun isShowPeekBadge(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_BUBBLE_SHOW_PEEK, true)
+
+    fun setShowPeekBadge(context: Context, show: Boolean) {
+        prefs(context).edit().putBoolean(KEY_BUBBLE_SHOW_PEEK, show).apply()
+    }
+
+    fun isShowEnglishBadge(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_BUBBLE_SHOW_EN, true)
+
+    fun setShowEnglishBadge(context: Context, show: Boolean) {
+        prefs(context).edit().putBoolean(KEY_BUBBLE_SHOW_EN, show).apply()
+    }
+
+    fun isCompactBubbleEnabled(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_BUBBLE_COMPACT, false)
+
+    fun setCompactBubbleEnabled(context: Context, compact: Boolean) {
+        prefs(context).edit().putBoolean(KEY_BUBBLE_COMPACT, compact).apply()
+    }
+
+    fun getQuizStatusFilter(context: Context): QuizStatusFilter {
+        val raw = prefs(context).getString(KEY_QUIZ_STATUS, QuizStatusFilter.LEARNING.name)
+        return QuizStatusFilter.values().firstOrNull { it.name == raw } ?: QuizStatusFilter.LEARNING
+    }
+
+    fun setQuizStatusFilter(context: Context, status: QuizStatusFilter) {
+        prefs(context).edit().putString(KEY_QUIZ_STATUS, status.name).apply()
+    }
+
+    fun getQuizFocus(context: Context): QuizFocus {
+        val raw = prefs(context).getString(KEY_QUIZ_FOCUS, QuizFocus.BALANCED.name)
+        return QuizFocus.values().firstOrNull { it.name == raw } ?: QuizFocus.BALANCED
+    }
+
+    fun setQuizFocus(context: Context, focus: QuizFocus) {
+        prefs(context).edit().putString(KEY_QUIZ_FOCUS, focus.name).apply()
+    }
+
+    fun getQuizPlayStyle(context: Context): QuizPlayStyle {
+        val raw = prefs(context).getString(KEY_QUIZ_PLAY_STYLE, QuizPlayStyle.NORMAL.name)
+        return QuizPlayStyle.values().firstOrNull { it.name == raw } ?: QuizPlayStyle.NORMAL
+    }
+
+    fun setQuizPlayStyle(context: Context, style: QuizPlayStyle) {
+        prefs(context).edit().putString(KEY_QUIZ_PLAY_STYLE, style.name).apply()
+    }
+
+    fun getQuizTimeAttackSeconds(context: Context): Int =
+        prefs(context).getInt(KEY_QUIZ_TIME_SECONDS, 60).coerceIn(15, 300)
+
+    fun setQuizTimeAttackSeconds(context: Context, seconds: Int) {
+        prefs(context).edit().putInt(KEY_QUIZ_TIME_SECONDS, seconds.coerceIn(15, 300)).apply()
+    }
+
+    fun getQuizMode(context: Context): QuizMode {
+        val raw = prefs(context).getString(KEY_QUIZ_MODE, QuizMode.READING.name)
+        return QuizMode.values().firstOrNull { it.name == raw } ?: QuizMode.READING
+    }
+
+    fun setQuizMode(context: Context, mode: QuizMode) {
+        prefs(context).edit().putString(KEY_QUIZ_MODE, mode.name).apply()
+    }
+
+    fun getQuizCount(context: Context): Int =
+        prefs(context).getInt(KEY_QUIZ_COUNT, 10)
+
+    fun setQuizCount(context: Context, count: Int) {
+        prefs(context).edit().putInt(KEY_QUIZ_COUNT, count).apply()
+    }
+
+    fun getQuizJlptFilter(context: Context): Set<String> =
+        prefs(context).getStringSet(KEY_QUIZ_JLPT_FILTER, emptySet())?.toSet() ?: emptySet()
+
+    fun setQuizJlptFilter(context: Context, levels: Set<String>) {
+        prefs(context).edit().putStringSet(KEY_QUIZ_JLPT_FILTER, HashSet(levels)).apply()
+    }
+
+    fun isQuizGraduateEnabled(context: Context): Boolean {
+        val p = prefs(context)
+        if (!p.contains(KEY_QUIZ_GRADUATE_ENABLED)) {
+            return p.getInt(KEY_QUIZ_GRADUATE_THRESHOLD, 3) > 0
+        }
+        return p.getBoolean(KEY_QUIZ_GRADUATE_ENABLED, true)
+    }
+
+    fun setQuizGraduateEnabled(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_QUIZ_GRADUATE_ENABLED, enabled).apply()
+    }
+
+    fun getQuizGraduateThreshold(context: Context): Int {
+        val raw = prefs(context).getInt(KEY_QUIZ_GRADUATE_THRESHOLD, 3)
+        return (if (raw <= 0) 3 else raw).coerceIn(1, 99)
+    }
+
+    fun setQuizGraduateThreshold(context: Context, threshold: Int) {
+        prefs(context).edit().putInt(KEY_QUIZ_GRADUATE_THRESHOLD, threshold.coerceIn(1, 99)).apply()
+    }
+
+    fun getEffectiveQuizGraduateThreshold(context: Context): Int =
+        if (isQuizGraduateEnabled(context)) getQuizGraduateThreshold(context) else 0
 }

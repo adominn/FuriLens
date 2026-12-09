@@ -2,22 +2,29 @@ package com.furigana.overlay
 
 import kotlin.random.Random
 
-enum class QuizMode { READING, MEANING }
-enum class QuizPool { LEARNING, MASTERED, ALL }
+enum class QuizMode { READING, MEANING, MIXED }
+enum class QuizStatusFilter { LEARNING, MASTERED, ALL }
+enum class QuizFocus { BALANCED, RECENT, MOST_SEEN, MISSED }
+enum class QuizPlayStyle { NORMAL, TIME_ATTACK }
 
 data class QuizQuestion(
     val entry: VocabEntry,
     val promptWord: String,
     val hintText: String,
     val choices: List<String>,
-    val correctIndex: Int
+    val correctIndex: Int,
+    val questionMode: QuizMode = QuizMode.READING
 )
 
 /**
  * Pure Kotlin quiz generator powered by the user's locally discovered kanji database.
- * Prioritizes high-frequency in-game words so quizzes reinforce what you actually see most.
+ * Supports orthogonal status (Learning, Learned, All) + priority focus
+ * (Balanced, Recent, Most Seen, Missed), JLPT level multi-filtering,
+ * Reading/Meaning/Mixed modes, and custom counts / Time Attack play style.
  */
 object KanjiQuizEngine {
+
+    private val KNOWN_JLPT_LEVELS = setOf("N5", "N4", "N3", "N2", "N1")
 
     private val FALLBACK_READINGS = listOf(
         "がくえん", "じゅんび", "たいりょく", "しゅうちゅう", "かくとく",
@@ -43,32 +50,92 @@ object KanjiQuizEngine {
         }
     }
 
-    fun generateSession(
+    fun filterEligibleEntries(
         allEntries: List<VocabEntry>,
-        pool: QuizPool,
+        statusFilter: QuizStatusFilter,
+        focus: QuizFocus,
         mode: QuizMode,
-        count: Int = 10,
-        random: Random = Random.Default
-    ): List<QuizQuestion> {
-        val poolEntries = allEntries.filter { entry ->
-            val poolOk = when (pool) {
-                QuizPool.LEARNING -> !entry.mastered
-                QuizPool.MASTERED -> entry.mastered
-                QuizPool.ALL -> true
+        jlptFilter: Set<String> = emptySet(),
+        jlptLookup: (String) -> String? = { null }
+    ): List<VocabEntry> {
+        return allEntries.filter { entry ->
+            val statusOk = when (statusFilter) {
+                QuizStatusFilter.LEARNING -> !entry.mastered
+                QuizStatusFilter.MASTERED -> entry.mastered
+                QuizStatusFilter.ALL -> true
             }
+            if (!statusOk) return@filter false
+
+            if (focus == QuizFocus.MISSED && entry.quizWrongCount <= 0) {
+                return@filter false
+            }
+
             val modeOk = when (mode) {
                 QuizMode.READING -> entry.reading.isNotBlank()
                 QuizMode.MEANING -> entry.english.isNotBlank()
+                QuizMode.MIXED -> entry.reading.isNotBlank() || entry.english.isNotBlank()
             }
-            poolOk && modeOk
+            if (!modeOk) return@filter false
+
+            if (jlptFilter.isEmpty()) return@filter true
+            val rawLvl = jlptLookup(entry.word)
+            val bucket = if (rawLvl != null && rawLvl in KNOWN_JLPT_LEVELS) rawLvl else "OTHER"
+            bucket in jlptFilter
         }
+    }
+
+    fun generateSession(
+        allEntries: List<VocabEntry>,
+        statusFilter: QuizStatusFilter,
+        focus: QuizFocus,
+        mode: QuizMode,
+        count: Int = 10,
+        random: Random = Random.Default,
+        jlptFilter: Set<String> = emptySet(),
+        jlptLookup: (String) -> String? = { null }
+    ): List<QuizQuestion> {
+        val poolEntries = filterEligibleEntries(
+            allEntries = allEntries,
+            statusFilter = statusFilter,
+            focus = focus,
+            mode = mode,
+            jlptFilter = jlptFilter,
+            jlptLookup = jlptLookup
+        )
         if (poolEntries.isEmpty()) return emptyList()
 
-        // Weighted sampling favoring higher seenCount while keeping every quiz fresh
-        val selected = poolEntries
-            .sortedByDescending { it.seenCount.coerceAtLeast(1) * (0.4 + random.nextDouble()) }
-            .take(count.coerceAtLeast(1))
-            .shuffled(random)
+        val targetCount = if (count <= 0) {
+            poolEntries.size.coerceAtMost(100)
+        } else {
+            count.coerceAtLeast(1)
+        }
+
+        val ordered = when (focus) {
+            QuizFocus.RECENT -> {
+                poolEntries
+                    .sortedWith(compareByDescending<VocabEntry> { it.lastSeenAt }.thenByDescending { it.seenCount })
+                    .take(targetCount)
+            }
+            QuizFocus.MISSED -> {
+                poolEntries
+                    .sortedWith(compareByDescending<VocabEntry> { it.quizWrongCount }.thenByDescending { it.lastSeenAt })
+                    .take(targetCount)
+            }
+            QuizFocus.MOST_SEEN -> {
+                poolEntries
+                    .sortedWith(compareByDescending<VocabEntry> { it.seenCount }.thenByDescending { it.lastSeenAt })
+                    .take(targetCount)
+            }
+            QuizFocus.BALANCED -> {
+                // Precompute random weights once before sorting so TimSort sees a stable comparator
+                poolEntries
+                    .map { entry -> entry to (entry.seenCount.coerceAtLeast(1) * (0.4 + random.nextDouble())) }
+                    .sortedByDescending { it.second }
+                    .take(targetCount)
+                    .map { it.first }
+            }
+        }
+        val selected = ordered.shuffled(random)
 
         val allReadingPool = allEntries
             .map { it.reading.trim() }
@@ -81,31 +148,48 @@ object KanjiQuizEngine {
             .distinct()
 
         return selected.map { target ->
-            val correctAnswer = when (mode) {
+            val cardMode = when (mode) {
+                QuizMode.READING -> QuizMode.READING
+                QuizMode.MEANING -> QuizMode.MEANING
+                QuizMode.MIXED -> {
+                    val hasR = target.reading.isNotBlank()
+                    val hasM = target.english.isNotBlank()
+                    when {
+                        hasR && hasM -> if (random.nextBoolean()) QuizMode.READING else QuizMode.MEANING
+                        hasR -> QuizMode.READING
+                        else -> QuizMode.MEANING
+                    }
+                }
+            }
+
+            val correctAnswer = when (cardMode) {
                 QuizMode.READING -> target.reading.trim()
                 QuizMode.MEANING -> conciseGloss(target.english)
+                QuizMode.MIXED -> target.reading.trim()
             }
-            val hint = when (mode) {
+            val hint = when (cardMode) {
                 QuizMode.READING -> conciseGloss(target.english).ifBlank { "(No English gloss)" }
                 QuizMode.MEANING -> target.reading.trim()
+                QuizMode.MIXED -> ""
             }
 
             val distractors = pickDistractors(
                 correctAnswer = correctAnswer,
-                candidatePool = if (mode == QuizMode.READING) allReadingPool else allMeaningPool,
-                fallbackPool = if (mode == QuizMode.READING) FALLBACK_READINGS else FALLBACK_MEANINGS,
+                candidatePool = if (cardMode == QuizMode.READING) allReadingPool else allMeaningPool,
+                fallbackPool = if (cardMode == QuizMode.READING) FALLBACK_READINGS else FALLBACK_MEANINGS,
                 random = random
             )
 
             val options = (distractors + correctAnswer).shuffled(random)
-            val correctIdx = options.indexOf(correctAnswer)
+            val correctIdx = options.indexOf(correctAnswer).coerceAtLeast(0)
 
             QuizQuestion(
                 entry = target,
                 promptWord = target.word,
                 hintText = hint,
                 choices = options,
-                correctIndex = correctIdx
+                correctIndex = correctIdx,
+                questionMode = cardMode
             )
         }
     }
@@ -121,7 +205,6 @@ object KanjiQuizEngine {
             .filter { !it.equals(correctAnswer, ignoreCase = true) }
             .shuffled(random)
 
-        // Prefer similar length first for realistic multiple-choice challenge
         val similarLen = candidates.filter { kotlin.math.abs(it.length - correctAnswer.length) <= 3 }
         for (c in similarLen) {
             if (picked.size >= 3) break

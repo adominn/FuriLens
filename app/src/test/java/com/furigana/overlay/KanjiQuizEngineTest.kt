@@ -16,10 +16,11 @@ class KanjiQuizEngineTest {
     )
 
     @Test
-    fun readingQuizRespectsPoolAndGeneratesFourUniqueChoices() {
+    fun readingQuizRespectsStatusAndGeneratesFourUniqueChoices() {
         val questions = KanjiQuizEngine.generateSession(
             allEntries = sampleEntries(),
-            pool = QuizPool.LEARNING,
+            statusFilter = QuizStatusFilter.LEARNING,
+            focus = QuizFocus.BALANCED,
             mode = QuizMode.READING,
             count = 10,
             random = Random(42)
@@ -39,7 +40,8 @@ class KanjiQuizEngineTest {
     fun meaningQuizSkipsBlankGlossEntriesAndFormatsConcisely() {
         val questions = KanjiQuizEngine.generateSession(
             allEntries = sampleEntries(),
-            pool = QuizPool.LEARNING,
+            statusFilter = QuizStatusFilter.LEARNING,
+            focus = QuizFocus.BALANCED,
             mode = QuizMode.MEANING,
             count = 10,
             random = Random(7)
@@ -61,7 +63,8 @@ class KanjiQuizEngineTest {
         )
         val qs = KanjiQuizEngine.generateSession(
             allEntries = single,
-            pool = QuizPool.MASTERED,
+            statusFilter = QuizStatusFilter.MASTERED,
+            focus = QuizFocus.BALANCED,
             mode = QuizMode.READING,
             count = 10,
             random = Random(99)
@@ -70,5 +73,124 @@ class KanjiQuizEngineTest {
         assertEquals(4, qs[0].choices.size)
         assertEquals(4, qs[0].choices.distinct().size)
         assertEquals("てまり", qs[0].choices[qs[0].correctIndex])
+    }
+
+    @Test
+    fun orthogonalStatusAndPriorityFiltersCombineCleanly() {
+        val entries = listOf(
+            VocabEntry("古語", "こご", "archaic word", seenCount = 2, firstSeenAt = 100L, lastSeenAt = 100L, mastered = false, quizWrongCount = 1),
+            VocabEntry("定番", "ていばん", "staple; standard", seenCount = 90, firstSeenAt = 200L, lastSeenAt = 200L, mastered = false, quizWrongCount = 0),
+            VocabEntry("最新", "さいしん", "latest; newest", seenCount = 1, firstSeenAt = 500L, lastSeenAt = 999L, mastered = false, quizWrongCount = 3),
+            VocabEntry("既習", "きしゅう", "already learned", seenCount = 150, firstSeenAt = 500L, lastSeenAt = 1000L, mastered = true, quizWrongCount = 5)
+        )
+
+        val learningRecent = KanjiQuizEngine.generateSession(
+            entries, QuizStatusFilter.LEARNING, QuizFocus.RECENT, QuizMode.READING, count = 2, random = Random(1)
+        )
+        assertEquals(setOf("最新", "定番"), learningRecent.map { it.entry.word }.toSet())
+
+        val learningMostSeen = KanjiQuizEngine.generateSession(
+            entries, QuizStatusFilter.LEARNING, QuizFocus.MOST_SEEN, QuizMode.READING, count = 1, random = Random(1)
+        )
+        assertEquals(listOf("定番"), learningMostSeen.map { it.entry.word })
+
+        val learningMissed = KanjiQuizEngine.generateSession(
+            entries, QuizStatusFilter.LEARNING, QuizFocus.MISSED, QuizMode.READING, count = 1, random = Random(1)
+        )
+        assertEquals(listOf("最新"), learningMissed.map { it.entry.word })
+
+        val masteredRecent = KanjiQuizEngine.generateSession(
+            entries, QuizStatusFilter.MASTERED, QuizFocus.RECENT, QuizMode.READING, count = 5, random = Random(1)
+        )
+        assertEquals(listOf("既習"), masteredRecent.map { it.entry.word })
+
+        val allMissed = KanjiQuizEngine.generateSession(
+            entries, QuizStatusFilter.ALL, QuizFocus.MISSED, QuizMode.READING, count = 2, random = Random(1)
+        )
+        assertEquals(setOf("既習", "最新"), allMissed.map { it.entry.word }.toSet())
+    }
+
+    @Test
+    fun jlptFilterMixedModeAndCustomCountsWorkCleanly() {
+        val entries = (1..25).map { i ->
+            VocabEntry(
+                word = "語$i",
+                reading = "ご$i",
+                english = "word meaning $i",
+                seenCount = i,
+                firstSeenAt = 1L,
+                lastSeenAt = 2L,
+                mastered = false
+            )
+        }
+        val jlptMap = mapOf("語1" to "N5", "語2" to "N4", "語3" to "N1")
+
+        val n5n4 = KanjiQuizEngine.filterEligibleEntries(
+            entries,
+            QuizStatusFilter.LEARNING,
+            QuizFocus.BALANCED,
+            QuizMode.READING,
+            jlptFilter = setOf("N5", "N4"),
+            jlptLookup = { jlptMap[it] }
+        )
+        assertEquals(listOf("語1", "語2"), n5n4.map { it.word })
+
+        val other = KanjiQuizEngine.filterEligibleEntries(
+            entries,
+            QuizStatusFilter.LEARNING,
+            QuizFocus.BALANCED,
+            QuizMode.READING,
+            jlptFilter = setOf("OTHER"),
+            jlptLookup = { jlptMap[it] }
+        )
+        assertEquals(22, other.size)
+
+        val allCount = KanjiQuizEngine.generateSession(
+            entries, QuizStatusFilter.LEARNING, QuizFocus.BALANCED, QuizMode.MIXED, count = 0, random = Random(123)
+        )
+        assertEquals(25, allCount.size)
+        val modes = allCount.map { it.questionMode }.toSet()
+        assertEquals(setOf(QuizMode.READING, QuizMode.MEANING), modes)
+    }
+
+    @Test
+    fun handlesLargeDatabaseAcrossAllCombinationsWithoutComparatorFailure() {
+        // Exercises >= 32 entries to hit TimSort merge paths across all Status x Focus x Mode combinations
+        val largeDb = (1..1_000).map { i ->
+            VocabEntry(
+                word = "漢字$i",
+                reading = "かんじ$i",
+                english = if (i % 9 == 0) "" else "meaning $i; gloss $i",
+                seenCount = (i % 50) + 1,
+                firstSeenAt = 1L,
+                lastSeenAt = i.toLong(),
+                mastered = (i % 4 == 0),
+                quizWrongCount = if (i % 7 == 0) (i % 4) + 1 else 0
+            )
+        }
+
+        for (seed in 0 until 5) {
+            val rng = Random(seed)
+            for (status in QuizStatusFilter.values()) {
+                for (focus in QuizFocus.values()) {
+                    for (mode in QuizMode.values()) {
+                        val session = KanjiQuizEngine.generateSession(
+                            allEntries = largeDb,
+                            statusFilter = status,
+                            focus = focus,
+                            mode = mode,
+                            count = 10,
+                            random = rng
+                        )
+                        assertEquals("Expected 10 questions for status=$status focus=$focus mode=$mode seed=$seed", 10, session.size)
+                        for (q in session) {
+                            assertEquals(4, q.choices.size)
+                            assertEquals(4, q.choices.distinct().size)
+                            assertTrue(q.correctIndex in 0..3)
+                        }
+                    }
+                }
+            }
+        }
     }
 }

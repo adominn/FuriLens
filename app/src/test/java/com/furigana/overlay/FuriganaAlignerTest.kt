@@ -95,4 +95,46 @@ class FuriganaAlignerTest {
             assertEquals(null, lookupWord("警"))
         }
     }
+
+    @Test
+    fun offlineSqliteDictionaryContainsCompleteModernJlptKanjiChart() {
+        val dbFile = java.io.File("src/main/assets/furilens_dict.db")
+        assertTrue("Expected furilens_dict.db asset to exist", dbFile.exists())
+
+        java.sql.DriverManager.getConnection("jdbc:sqlite:${dbFile.absolutePath}").use { conn ->
+            val counts = HashMap<String, Int>()
+            conn.createStatement().use { st ->
+                st.executeQuery("SELECT level, COUNT(*) FROM jlpt_kanji GROUP BY level").use { rs ->
+                    while (rs.next()) {
+                        counts[rs.getString(1)] = rs.getInt(2)
+                    }
+                }
+            }
+            assertEquals(79, counts["N5"])
+            assertEquals(166, counts["N4"])
+            assertEquals(367, counts["N3"])
+            assertEquals(367, counts["N2"])
+            assertEquals(985, counts["N1"])
+            assertEquals(1964, counts.values.sum())
+
+            val n5List = ArrayList<Triple<String, String, String>>()
+            conn.createStatement().use { st ->
+                st.executeQuery(
+                    "SELECT j.ch, COALESCE(k.reading, ''), COALESCE(k.english, '') " +
+                        "FROM jlpt_kanji j LEFT JOIN kanji k ON k.ch = j.ch " +
+                        "WHERE j.level = 'N5' ORDER BY j.sort_order ASC"
+                ).use { rs ->
+                    while (rs.next()) {
+                        n5List.add(Triple(rs.getString(1), rs.getString(2), rs.getString(3)))
+                    }
+                }
+            }
+            assertEquals(79, n5List.size)
+            assertTrue("Expected 一 first in N5", n5List.first().first == "一")
+            assertTrue(
+                "Expected N5 kanji to have non-blank readings",
+                n5List.all { it.second.isNotBlank() && it.third.isNotBlank() }
+            )
+        }
+    }
 }

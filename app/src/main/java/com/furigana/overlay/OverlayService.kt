@@ -114,6 +114,7 @@ class OverlayService : Service() {
     private var autoScanJob: Job? = null
     private var eventDebounceJob: Job? = null
     private var firstPendingChangeMs = 0L
+    private var ignoreScreenEventsUntilMs = 0L
     private var lastPostRenderFingerprint: ByteArray? = null
     private var lastScreenWords: Set<String> = emptySet()
     private var lastRenderedItems: List<FuriganaItem> = emptyList()
@@ -255,6 +256,7 @@ class OverlayService : Service() {
             ACTION_REFRESH_SETTINGS -> {
                 if (!hasActiveCaptureBackend()) { stopSelf(); return START_NOT_STICKY }
                 furiganaView?.updateSettings()
+                applyBubblePrefsAndClamp()
                 val newEnMode = OverlayPrefs.isEnglishOverlayMode(this)
                 if (newEnMode != englishModeEnabled) {
                     englishModeEnabled = newEnMode
@@ -478,9 +480,31 @@ class OverlayService : Service() {
                 }
             }
         )
+        bView.applyAppearancePrefs(
+            showAuto = OverlayPrefs.isShowAutoBadge(this),
+            showPeek = OverlayPrefs.isShowPeekBadge(this),
+            showEnglish = OverlayPrefs.isShowEnglishBadge(this),
+            compact = OverlayPrefs.isCompactBubbleEnabled(this)
+        )
         windowManager.addView(bView, bParams)
         bubbleView = bView
         bubbleParams = bParams
+    }
+
+    private fun applyBubblePrefsAndClamp() {
+        val view = bubbleView ?: return
+        val params = bubbleParams ?: return
+        view.applyAppearancePrefs(
+            showAuto = OverlayPrefs.isShowAutoBadge(this),
+            showPeek = OverlayPrefs.isShowPeekBadge(this),
+            showEnglish = OverlayPrefs.isShowEnglishBadge(this),
+            compact = OverlayPrefs.isCompactBubbleEnabled(this)
+        )
+        val maxX = (resources.displayMetrics.widthPixels - view.width).coerceAtLeast(0)
+        val maxY = (resources.displayMetrics.heightPixels - view.height).coerceAtLeast(0)
+        params.x = params.x.coerceIn(0, maxX)
+        params.y = params.y.coerceIn(0, maxY)
+        try { windowManager.updateViewLayout(view, params) } catch (_: Exception) {}
     }
 
     private fun showDismissTarget() {
@@ -835,6 +859,7 @@ class OverlayService : Service() {
 
     private fun onScreenChangeEvent() {
         if (!autoScanEnabled || pausedForOwnUi || !isDeviceAwakeAndUnlocked() || inspectModeEnabled || zoneEditorView != null) return
+        if (SystemClock.uptimeMillis() < ignoreScreenEventsUntilMs) return
         val allowed = isCurrentAppAllowedForAutoScan()
         syncAppFilterVisualState(allowed)
         if (!allowed) return
@@ -869,9 +894,10 @@ class OverlayService : Service() {
             return
         }
 
-        // In Accessibility mode we ALREADY hold a fresh full-resolution frame right here —
-        // pass it directly to avoid taking a second rate-limited screenshot!
-        if (useAccessibilityCapture) {
+        // In Accessibility Furigana mode we can reuse peekFrame directly via excludeRects.
+        // In EN Cover mode, our opaque cards cover the Japanese text underneath, so we must
+        // briefly hide furiganaView in performScan() to capture the unobstructed game frame!
+        if (useAccessibilityCapture && !englishModeEnabled) {
             performScanWithExistingFrame(peekFrame, isAuto = true)
         } else {
             peekFrame.bitmap.recycle()
@@ -897,16 +923,19 @@ class OverlayService : Service() {
         try {
             bubbleView?.setScanningState(true)
 
-            val excludeRects = if (isAuto) {
+            val hideForCleanCapture = !isAuto || englishModeEnabled
+            val excludeRects = if (!hideForCleanCapture) {
                 furiganaView?.getRenderedPillRects() ?: emptyList()
             } else {
+                captureManager?.setSuppressEvents(true)
+                ignoreScreenEventsUntilMs = SystemClock.uptimeMillis() + 450L
                 furiganaView?.visibility = View.INVISIBLE
-                delay(90)
+                delay(75)
                 emptyList()
             }
 
             val captured = captureFrameFromActiveBackend()
-            if (!isAuto && !pausedForOwnUi) {
+            if (hideForCleanCapture && !pausedForOwnUi) {
                 furiganaView?.visibility = View.VISIBLE
             }
 
@@ -981,10 +1010,10 @@ class OverlayService : Service() {
                 if (prepared.ownsBitmap) prepared.bitmap.recycle()
             }
         } catch (_: Exception) {
-            ScanResult(emptyList(), emptyList())
+            null
         } finally {
             captured.bitmap.recycle()
-        }
+        } ?: return
 
         val shouldUpdateOverlay: Boolean
         if (englishModeEnabled) {
@@ -1025,9 +1054,11 @@ class OverlayService : Service() {
 
         if (autoScanEnabled || isAuto) {
             if (useAccessibilityCapture) {
-                // Save fingerprint without spending an extra rate-limited screenshot
-                if (shouldUpdateOverlay) {
-                    delay(120)
+                // Save fingerprint after overlay visibility/content settles so EN cards don't
+                // trigger an endless rescan loop on static game screens.
+                if (shouldUpdateOverlay || englishModeEnabled) {
+                    ignoreScreenEventsUntilMs = SystemClock.uptimeMillis() + 350L
+                    delay(110)
                     val postFrame = captureFrameFromActiveBackend()
                     if (postFrame != null) {
                         lastPostRenderFingerprint = withContext(Dispatchers.Default) {
@@ -1040,6 +1071,9 @@ class OverlayService : Service() {
                     lastPostRenderFingerprint = preFp
                 }
             } else {
+                if (englishModeEnabled) {
+                    ignoreScreenEventsUntilMs = SystemClock.uptimeMillis() + 350L
+                }
                 delay(if (shouldUpdateOverlay) 90 else 10)
                 val postFrame = captureManager?.captureLatestFrame()
                 if (postFrame != null) {
@@ -1058,12 +1092,12 @@ class OverlayService : Service() {
     ): Boolean {
         if (prev.size != curr.size) return false
         if (prev.isEmpty()) return true
-        val tolPx = 40f
+        val tolPx = 48f
         for (item in curr) {
             val matched = prev.any { p ->
-                p.originalText == item.originalText &&
-                    kotlin.math.abs(p.bounds.centerX() - item.bounds.centerX()) <= tolPx &&
-                    kotlin.math.abs(p.bounds.centerY() - item.bounds.centerY()) <= tolPx
+                (p.originalText == item.originalText || p.translatedText == item.translatedText) &&
+                    abs(p.bounds.centerX() - item.bounds.centerX()) <= tolPx &&
+                    abs(p.bounds.centerY() - item.bounds.centerY()) <= tolPx
             }
             if (!matched) return false
         }
