@@ -145,20 +145,81 @@
     });
   }
 
-  // 4. Library Page: List / JLPT Chart Tabs + Filter Bottom Sheet + Multi-Select
+  // 4. Library Page: List / Folders / JLPT Chart Tabs + Filter Bottom Sheet + Multi-Select
   function initLibraryView() {
     var modeBtns = document.querySelectorAll("[data-lib-mode]");
     var listPane = document.querySelector("[data-lib-pane='list']");
+    var foldersPane = document.querySelector("[data-lib-pane='folders']");
     var chartPane = document.querySelector("[data-lib-pane='chart']");
+
+    function setLibraryMode(target) {
+      modeBtns.forEach(function (x) {
+        x.classList.toggle("active", x.getAttribute("data-lib-mode") === target);
+      });
+      if (listPane) listPane.style.display = target === "list" ? "flex" : "none";
+      if (foldersPane) foldersPane.style.display = target === "folders" ? "flex" : "none";
+      if (chartPane) chartPane.style.display = target === "chart" ? "flex" : "none";
+    }
+
     if (modeBtns.length && listPane && chartPane) {
       modeBtns.forEach(function (b) {
         b.addEventListener("click", function () {
-          modeBtns.forEach(function (x) { x.classList.remove("active"); });
-          b.classList.add("active");
-          var target = b.getAttribute("data-lib-mode");
-          listPane.style.display = target === "list" ? "flex" : "none";
-          chartPane.style.display = target === "chart" ? "flex" : "none";
+          setLibraryMode(b.getAttribute("data-lib-mode"));
         });
+      });
+    }
+
+    // Interactive Session Folders (Open in Word List, Rename, Delete, Create)
+    var activeFolderBanner = document.querySelector("[data-active-folder-banner]");
+    var activeFolderName = document.querySelector("[data-active-folder-name]");
+    var clearFolderBtn = document.querySelector("[data-clear-folder-filter]");
+    if (clearFolderBtn && activeFolderBanner) {
+      clearFolderBtn.addEventListener("click", function () {
+        activeFolderBanner.classList.remove("visible");
+      });
+    }
+
+    document.querySelectorAll("[data-folder-card]").forEach(function (card) {
+      var titleEl = card.querySelector("[data-folder-title]");
+      var openFolderBtn = card.querySelector("[data-folder-open]");
+      var renameBtn = card.querySelector("[data-folder-rename]");
+      var deleteBtn = card.querySelector("[data-folder-delete]");
+
+      if (openFolderBtn && titleEl) {
+        openFolderBtn.addEventListener("click", function () {
+          if (activeFolderBanner && activeFolderName) {
+            activeFolderName.textContent = "Folder: " + titleEl.textContent;
+            activeFolderBanner.classList.add("visible");
+          }
+          setLibraryMode("list");
+          showPhoneToast("Filtered to \"" + titleEl.textContent + "\"");
+        });
+      }
+      if (renameBtn && titleEl) {
+        renameBtn.addEventListener("click", function () {
+          var next = window.prompt("Rename folder:", titleEl.textContent);
+          if (next && next.trim()) {
+            titleEl.textContent = next.trim();
+            showPhoneToast("Renamed folder to \"" + next.trim() + "\"");
+          }
+        });
+      }
+      if (deleteBtn && titleEl) {
+        deleteBtn.addEventListener("click", function () {
+          var name = titleEl.textContent;
+          card.remove();
+          showPhoneToast("Deleted \"" + name + "\" (words kept in Word List)");
+        });
+      }
+    });
+
+    var newFolderBtn = document.querySelector("[data-new-folder-btn]");
+    if (newFolderBtn) {
+      newFolderBtn.addEventListener("click", function () {
+        var name = window.prompt("New folder name:", "Gakumas Event Ch. 4");
+        if (name && name.trim()) {
+          showPhoneToast("Created folder \"" + name.trim() + "\"");
+        }
       });
     }
 
@@ -308,16 +369,18 @@
     var bubbleRange = document.querySelector("[data-bubble-size-range]");
     var bubbleLabel = document.querySelector("[data-bubble-size-label]");
     var bubbleShowScanSw = document.querySelector("[data-bubble-scan-toggle]");
+    var bubbleShowRecSw = document.querySelector("[data-bubble-rec-toggle]");
     if (bubblePreviewStage && bubbleRange && bubbleLabel) {
       var previewExpanded = true;
       var centerBtn = bubblePreviewStage.querySelector("[data-bp-center]");
       var scanBtn = bubblePreviewStage.querySelector("[data-bp-scan]");
-      var sats = bubblePreviewStage.querySelectorAll("[data-bp-sat]");
+      var sats = Array.prototype.slice.call(bubblePreviewStage.querySelectorAll("[data-bp-sat]"));
 
       function layoutPreview() {
         var scale = Number(bubbleRange.value) / 100;
         bubbleLabel.textContent = "Bubble size: " + bubbleRange.value + "%";
         var showScan = !bubbleShowScanSw || bubbleShowScanSw.classList.contains("on");
+        var showRec = !bubbleShowRecSw || bubbleShowRecSw.classList.contains("on");
         var w = bubblePreviewStage.clientWidth || 320;
         var h = bubblePreviewStage.clientHeight || 152;
         var cx = w * 0.5;
@@ -325,7 +388,6 @@
         var cd = 44 * scale;
         var sw = 46 * scale;
         var sh = 24 * scale;
-        var r = 47 * scale;
 
         if (centerBtn) {
           centerBtn.style.width = Math.round(cd) + "px";
@@ -344,12 +406,16 @@
           scanBtn.style.left = Math.round(cx - bsw / 2) + "px";
           scanBtn.style.top = Math.round(cy + cd / 2 + 2.5 * scale) + "px";
         }
-        var angles = [-150, -90, -30];
-        sats.forEach(function (sat, idx) {
-          if (!previewExpanded) {
-            sat.classList.remove("visible");
-            return;
-          }
+
+        var visibleSats = sats.filter(function (s) {
+          return !(s.hasAttribute("data-bp-rec") && !showRec);
+        });
+        var r = (visibleSats.length >= 4 ? 54 : 47) * scale;
+        var angles = visibleSats.length >= 4 ? [-164, -115, -65, -16] : [-150, -90, -30];
+
+        sats.forEach(function (sat) { sat.classList.remove("visible"); });
+        visibleSats.forEach(function (sat, idx) {
+          if (!previewExpanded) return;
           var deg = angles[idx % angles.length];
           var rad = (deg * Math.PI) / 180;
           var sx = cx + r * Math.cos(rad);
@@ -371,6 +437,7 @@
       }
       bubbleRange.addEventListener("input", layoutPreview);
       if (bubbleShowScanSw) bubbleShowScanSw.addEventListener("click", layoutPreview);
+      if (bubbleShowRecSw) bubbleShowRecSw.addEventListener("click", layoutPreview);
       layoutPreview();
     }
 
@@ -421,18 +488,29 @@
 
     var bubblePosCycle = document.querySelector("[data-toggle-bubble-pos]");
     var radialCenter = document.querySelector("[data-radial-center]");
+    var radialLabel = document.querySelector("[data-radial-label]");
     var bottomScan = document.querySelector("[data-radial-scan]");
     var radialSats = Array.prototype.slice.call(document.querySelectorAll("[data-radial-sat]"));
     var peekPill = document.querySelector("[data-peek-pill]");
+    var recPill = document.querySelector("[data-rec-pill]");
+    var recLabel = document.querySelector("[data-rec-label]");
+    var recStopBtn = document.querySelector("[data-rec-stop]");
+    var sessionPopup = document.querySelector("[data-session-popup]");
+    var sessionInput = document.querySelector("[data-session-name-input]");
+    var sessionStartBtn = document.querySelector("[data-session-start]");
+    var sessionCancelBtn = document.querySelector("[data-session-cancel]");
     var peekPopup = document.querySelector("[data-peek-popup]");
     var handleDot = document.querySelector("[data-handle-dot]");
 
     var autoOn = true;
     var peekOn = false;
     var enOn = false;
+    var recOn = false;
+    var activeFolderTitle = "Kotone Commu 5";
+    var recCapturedCount = 6;
     var expanded = false;
     var pageIdx = 0;
-    var posMode = 0; // 0 = Right mid, 1 = Left edge wall, 2 = Center open area
+    var posMode = 0; // 0 = Center open area, 1 = Left wall, 2 = Right wall
 
     var peekPages = [
       { word: "緊張", reading: "きんちょう", jlpt: "N2", otherLabel: "Also ", otherVal: "きんちょー", english: "tension; mental strain; nervousness", meta: "Compound Word · 1 / 3" },
@@ -453,9 +531,9 @@
       var w = gameCanvas.clientWidth || 390;
       var h = gameCanvas.clientHeight || 720;
       var anchors = [
-        { name: "Position: Free Float (Center)", cx: w * 0.56, cy: h * 0.45, angles: [-150, -90, -30] },
-        { name: "Position: Near Left Wall", cx: 34, cy: h * 0.45, angles: [-70, -20, 26] },
-        { name: "Position: Near Right Wall", cx: w - 34, cy: h * 0.45, angles: [154, 200, 250] }
+        { name: "Position: Free Float (Center)", cx: w * 0.54, cy: h * 0.45, angles: [-164, -115, -65, -16] },
+        { name: "Position: Near Left Wall", cx: 34, cy: h * 0.45, angles: [-74, -40, -6, 28] },
+        { name: "Position: Near Right Wall", cx: w - 34, cy: h * 0.45, angles: [152, 186, 220, 254] }
       ];
       var cfg = anchors[posMode % anchors.length];
       if (bubblePosCycle) bubblePosCycle.textContent = cfg.name + " (Switch)";
@@ -463,14 +541,16 @@
       var cd = 44;
       radialCenter.style.left = Math.round(cfg.cx - cd / 2) + "px";
       radialCenter.style.top = Math.round(cfg.cy - cd / 2) + "px";
-      radialCenter.textContent = enOn ? "EN" : "あ";
+      if (radialLabel) {
+        radialLabel.textContent = enOn ? "EN" : "あ";
+      }
 
       if (bottomScan) {
         bottomScan.style.left = Math.round(cfg.cx - 21) + "px";
         bottomScan.style.top = Math.round(cfg.cy + cd / 2 + 4) + "px";
       }
 
-      var r = 52;
+      var r = radialSats.length >= 4 ? 58 : 52;
       radialSats.forEach(function (sat, idx) {
         if (!expanded) {
           sat.classList.remove("visible");
@@ -489,6 +569,7 @@
       var autoBtn = document.querySelector("[data-qb-auto]");
       var peekBtn = document.querySelector("[data-qb-peek]");
       var enBtn = document.querySelector("[data-qb-en]");
+      var recBtn = document.querySelector("[data-qb-rec]");
 
       if (autoBtn) {
         autoBtn.classList.toggle("auto-on", autoOn);
@@ -502,13 +583,21 @@
         enBtn.classList.toggle("en-on", enOn);
         enBtn.textContent = enOn ? "EN ●" : "EN";
       }
+      if (recBtn) {
+        recBtn.classList.toggle("rec-on", recOn);
+        recBtn.textContent = recOn ? "REC ●" : "REC";
+      }
       if (handleDot) {
-        handleDot.style.background = enOn
-          ? "#a78bfa"
-          : (peekOn ? "var(--semantic-peek)" : (autoOn ? "var(--semantic-learned)" : "var(--text-muted)"));
+        handleDot.style.background = recOn
+          ? "#fb7185"
+          : (enOn ? "#a78bfa" : (peekOn ? "var(--semantic-peek)" : (autoOn ? "var(--semantic-learned)" : "var(--text-muted)")));
       }
       gameCanvas.classList.toggle("peek-active", peekOn);
       if (peekPill) peekPill.classList.toggle("visible", peekOn);
+      if (recPill) {
+        recPill.classList.toggle("visible", recOn && !peekOn);
+        if (recLabel) recLabel.textContent = "REC · " + activeFolderTitle + " (" + recCapturedCount + ")";
+      }
       if (!peekOn && peekPopup) peekPopup.classList.remove("open");
       positionRadial();
     }
@@ -521,7 +610,13 @@
     }
     if (bottomScan) {
       bottomScan.addEventListener("click", function () {
-        showPhoneToast("Scanned frame · Found 6 kanji words");
+        if (recOn) {
+          recCapturedCount += 3;
+          syncStates();
+          showPhoneToast("Saved +3 kanji to \"" + activeFolderTitle + "\" (" + recCapturedCount + " total)");
+        } else {
+          showPhoneToast("Scanned frame · Found 6 kanji words");
+        }
       });
     }
     if (bubblePosCycle) {
@@ -535,12 +630,54 @@
     var autoBtn = document.querySelector("[data-qb-auto]");
     var peekBtn = document.querySelector("[data-qb-peek]");
     var enBtn = document.querySelector("[data-qb-en]");
+    var recBtn = document.querySelector("[data-qb-rec]");
     var peekDoneBtn = document.querySelector("[data-peek-done]");
 
     if (autoBtn) autoBtn.addEventListener("click", function () { autoOn = !autoOn; syncStates(); });
     if (peekBtn) peekBtn.addEventListener("click", function () { peekOn = !peekOn; syncStates(); });
     if (enBtn) enBtn.addEventListener("click", function () { enOn = !enOn; syncStates(); });
     if (peekDoneBtn) peekDoneBtn.addEventListener("click", function () { peekOn = false; syncStates(); });
+
+    function stopRecordingSession() {
+      recOn = false;
+      syncStates();
+      showPhoneToast("Saved " + recCapturedCount + " kanji to \"" + activeFolderTitle + "\"");
+    }
+
+    if (recBtn) {
+      recBtn.addEventListener("click", function () {
+        if (recOn) {
+          stopRecordingSession();
+        } else if (sessionPopup) {
+          sessionPopup.classList.add("open");
+        }
+      });
+    }
+    if (recStopBtn) {
+      recStopBtn.addEventListener("click", stopRecordingSession);
+    }
+    if (sessionCancelBtn && sessionPopup) {
+      sessionCancelBtn.addEventListener("click", function () {
+        sessionPopup.classList.remove("open");
+      });
+    }
+    if (sessionStartBtn && sessionPopup) {
+      sessionStartBtn.addEventListener("click", function () {
+        var typed = sessionInput ? sessionInput.value.trim() : "";
+        activeFolderTitle = typed || "Gakumas · Dec 16 12:30";
+        recCapturedCount = 6;
+        recOn = true;
+        sessionPopup.classList.remove("open");
+        syncStates();
+        showPhoneToast("Recording kanji into \"" + activeFolderTitle + "\"");
+      });
+    }
+    document.querySelectorAll("[data-session-recent]").forEach(function (chip) {
+      chip.addEventListener("click", function () {
+        var folder = chip.getAttribute("data-session-recent");
+        if (sessionInput && folder) sessionInput.value = folder;
+      });
+    });
 
     function renderPeekPage() {
       if (!peekPopup) return;

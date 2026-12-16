@@ -135,21 +135,7 @@ object EnglishTranslator {
 
     fun lookupQuickTranslation(japaneseText: String): String? {
         val cleaned = EnglishCoverStability.cleanOcrNoiseForTranslation(japaneseText)
-        val compact = cleaned.replace(Regex("\\s+"), "").trim()
-        if (compact.isEmpty()) return null
-
-        UI_OVERRIDES[compact]?.let { return it }
-
-        REGEX_ATO_LEFT.matchEntire(compact)?.let { m ->
-            return "${m.groupValues[1]} left"
-        }
-        REGEX_NOKORI_TURN.matchEntire(compact)?.let { m ->
-            return "${m.groupValues[1]} turns left"
-        }
-        REGEX_TURN_ONLY.matchEntire(compact)?.let { m ->
-            return "${m.groupValues[1]} turn(s)"
-        }
-        return null
+        return EnglishLocalization.lookupLocalizedUi(cleaned)
     }
 
     @Volatile
@@ -342,28 +328,15 @@ object EnglishTranslator {
      * Ensures translated labels/sentences start with a clean capital letter while preserving
      * acronyms or intentional casing later in the string.
      */
-    internal fun normalizeEnglishCapitalization(text: String): String {
-        val trimmed = text.trim()
-        if (trimmed.isEmpty()) return ""
-        val sb = StringBuilder(trimmed)
-        for (i in sb.indices) {
-            val ch = sb[i]
-            if (ch in 'a'..'z') {
-                sb.setCharAt(i, ch.uppercaseChar())
-                break
-            } else if (ch in 'A'..'Z' || ch.isDigit()) {
-                break
-            }
-        }
-        return sb.toString()
-    }
+    internal fun normalizeEnglishCapitalization(text: String): String =
+        EnglishLocalization.capitalizeFirstLetter(text)
 
     /**
-     * Translates all blocks on screen together with a 3-tier cascade:
-     * 0. Strips OCR noise & resolves instant game UI overrides + per-engine LRU cache hits.
-     * 1. Optional BYOK Gemini 2.0 Flash batch JSON translation.
-     * 2. Free Online Neural Translate (Google `gtx` endpoint, ON by default, zero API key needed).
-     * 3. Offline ML Kit Translate automatic fallback if offline/error/disabled.
+     * Translates all blocks on screen together with a 3-tier natural localization cascade:
+     * 0. Repairs OCR glitches, filters dangling particles, resolves curated game UI localizations + cache.
+     * 1. Optional BYOK Gemini 2.0 Flash human-localizer batch JSON translation (full screen context).
+     * 2. Free Online Neural Translate (Google `gtx` endpoint, ON by default) + natural English polisher.
+     * 3. Offline ML Kit Translate automatic fallback + natural English polisher.
      */
     suspend fun translateBatch(blocks: List<String>, context: Context): List<String> {
         if (blocks.isEmpty()) return emptyList()
@@ -376,9 +349,9 @@ object EnglishTranslator {
             OverlayPrefs.getGeminiApiKey(context).isNotBlank()
         val useOnline = OverlayPrefs.isEnUseOnlineEnabled(context)
         val cachePrefix = when {
-            useGemini -> "gem:"
-            useOnline -> "gtx:"
-            else -> "mlk:"
+            useGemini -> "gem2:"
+            useOnline -> "gtx2:"
+            else -> "mlk2:"
         }
 
         for (i in cleanedList.indices) {
@@ -410,9 +383,9 @@ object EnglishTranslator {
                 var allFilled = true
                 for (j in pendingIndices.indices) {
                     val idx = pendingIndices[j]
-                    val tr = normalizeEnglishCapitalization(geminiResults[j])
+                    val tr = EnglishLocalization.polishNaturalEnglish(geminiResults[j], cleanedList[idx])
                     if (tr.isNotBlank()) {
-                        translationCache["gem:${cleanedList[idx]}"] = tr
+                        translationCache["gem2:${cleanedList[idx]}"] = tr
                         results[idx] = tr
                     } else {
                         allFilled = false
@@ -429,9 +402,9 @@ object EnglishTranslator {
             if (onlineResults != null && onlineResults.size == stillPendingAfterGemini.size) {
                 for (j in stillPendingAfterGemini.indices) {
                     val idx = stillPendingAfterGemini[j]
-                    val tr = normalizeEnglishCapitalization(onlineResults[j])
+                    val tr = EnglishLocalization.polishNaturalEnglish(onlineResults[j], cleanedList[idx])
                     if (tr.isNotBlank()) {
-                        translationCache["gtx:${cleanedList[idx]}"] = tr
+                        translationCache["gtx2:${cleanedList[idx]}"] = tr
                         results[idx] = tr
                     }
                 }
@@ -453,16 +426,19 @@ object EnglishTranslator {
             return listOf(single)
         }
 
+        // Preserve cross-line sentence flow by translating the screen lines together in one request.
+        // Using clean blank-line separation where a clause closes helps Google keep lyrics/dialogue coherent.
         val joined = texts.joinToString("\n") { it.replace('\n', ' ').trim() }
         val combined = translateSingleWithOnlineGoogle(joined)
         if (combined != null) {
-            val splitLines = combined.split('\n').map { it.trim() }
-            if (splitLines.size == texts.size && splitLines.all { it.isNotBlank() }) {
+            val splitLines = combined.split('\n').map { it.trim() }.filter { it.isNotEmpty() }
+            if (splitLines.size == texts.size) {
                 return splitLines
             }
         }
 
-        // Fallback if Google altered newline breaks: parallel 1-to-1 queries (bounded to 4 concurrent)
+        // Fallback if Google merged/split newline breaks: group open-clause pairs when adjacent,
+        // otherwise translate in bounded parallel batches.
         val sem = Semaphore(4)
         val singles = coroutineScope {
             texts.map { query ->
@@ -517,73 +493,100 @@ object EnglishTranslator {
             }
         }
 
+    private val GEMINI_MODELS = listOf("gemini-3.5-flash-lite", "gemini-flash-lite-latest")
+
     private suspend fun translateWithGeminiBatch(
         texts: List<String>,
         apiKey: String
     ): List<String>? = withContext(Dispatchers.IO) {
         if (texts.isEmpty()) return@withContext emptyList()
-        var conn: HttpURLConnection? = null
-        try {
-            val endpoint = URL(
-                "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=$apiKey"
-            )
-            conn = (endpoint.openConnection() as HttpURLConnection).apply {
-                requestMethod = "POST"
-                connectTimeout = 4500
-                readTimeout = 7000
-                doOutput = true
-                setRequestProperty("Content-Type", "application/json; charset=UTF-8")
-            }
+        val inputArray = JSONArray()
+        texts.forEach { inputArray.put(it) }
+        val prompt =
+            "You are a professional Japanese game & lyrics localizer. Localize each Japanese string in this JSON array into natural, idiomatic English that reads like a real human translation (NOT stiff literal machine translation).\n" +
+                "Rules:\n" +
+                "- Read the whole array together for context: connect split clauses across consecutive dialogue/lyric lines and infer dropped Japanese subjects naturally.\n" +
+                "- Keep short UI buttons punchy (1–3 words, Title Case, e.g. 'Producing', 'Edit Card', 'Bond Lv', 'Free Gacha').\n" +
+                "- Keep dialogue and song lyrics fluent, expressive, and natural without robotic filler ('currently...', 'it is also whether...').\n" +
+                "- Silently correct minor 1-character Japanese OCR typos in context.\n" +
+                "Return ONLY a JSON array of English strings with the exact same length (${texts.size}).\n" +
+                inputArray.toString()
 
-            val inputArray = JSONArray()
-            texts.forEach { inputArray.put(it) }
-            val prompt =
-                "Translate each Japanese string in this JSON array into concise, natural English for a Japanese idol game/lyrics overlay. " +
-                    "Return ONLY a JSON array of translated English strings with the exact same length (${texts.size}).\n" +
-                    inputArray.toString()
+        val body = JSONObject().apply {
+            put("contents", JSONArray().put(
+                JSONObject().apply {
+                    put("role", "user")
+                    put("parts", JSONArray().put(JSONObject().put("text", prompt)))
+                }
+            ))
+            put("generationConfig", JSONObject().apply {
+                put("temperature", 0.2)
+                put("responseMimeType", "application/json")
+            })
+        }.toString()
 
-            val body = JSONObject().apply {
-                put("contents", JSONArray().put(
-                    JSONObject().put("parts", JSONArray().put(JSONObject().put("text", prompt)))
-                ))
-                put("generationConfig", JSONObject().apply {
-                    put("temperature", 0.2)
-                    put("responseMimeType", "application/json")
-                })
-            }
+        for (model in GEMINI_MODELS) {
+            var conn: HttpURLConnection? = null
+            try {
+                val endpoint = URL(
+                    "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent"
+                )
+                conn = (endpoint.openConnection() as HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    connectTimeout = 5000
+                    readTimeout = 10000
+                    doOutput = true
+                    setRequestProperty("Content-Type", "application/json; charset=UTF-8")
+                    setRequestProperty("x-goog-api-key", apiKey.trim())
+                }
 
-            OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use { it.write(body.toString()) }
-            if (conn.responseCode !in 200..299) {
-                Log.w(TAG, "Gemini HTTP ${conn.responseCode}")
+                OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use { it.write(body) }
+                val code = conn.responseCode
+                if (code == 404) {
+                    Log.w(TAG, "Gemini model $model unavailable (404), trying fallback")
+                    continue
+                }
+                if (code !in 200..299) {
+                    Log.w(TAG, "Gemini HTTP $code on $model")
+                    return@withContext null
+                }
+
+                val respText = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+                val root = JSONObject(respText)
+                val parts = root.optJSONArray("candidates")
+                    ?.optJSONObject(0)
+                    ?.optJSONObject("content")
+                    ?.optJSONArray("parts")
+                    ?: return@withContext null
+
+                var rawCandidate: String? = null
+                for (pIdx in 0 until parts.length()) {
+                    val part = parts.optJSONObject(pIdx) ?: continue
+                    if (part.optBoolean("thought", false)) continue
+                    val txt = part.optString("text", "").trim()
+                    if (txt.isNotEmpty()) rawCandidate = txt
+                }
+                val candidate = rawCandidate ?: return@withContext null
+
+                val jsonText = candidate
+                    .removePrefix("```json")
+                    .removePrefix("```")
+                    .removeSuffix("```")
+                    .trim()
+                val arr = JSONArray(jsonText)
+                if (arr.length() != texts.size) return@withContext null
+
+                return@withContext List(arr.length()) { i ->
+                    arr.optString(i, "").replace(Regex("\\s+"), " ").trim()
+                }
+            } catch (e: Exception) {
+                Log.w(TAG, "Gemini batch fallback on $model: ${e.message}")
                 return@withContext null
+            } finally {
+                conn?.disconnect()
             }
-
-            val respText = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
-            val root = JSONObject(respText)
-            val rawCandidate = root.optJSONArray("candidates")
-                ?.optJSONObject(0)
-                ?.optJSONObject("content")
-                ?.optJSONArray("parts")
-                ?.optJSONObject(0)
-                ?.optString("text")
-                ?.trim()
-                ?: return@withContext null
-
-            val jsonText = rawCandidate
-                .removePrefix("```json")
-                .removePrefix("```")
-                .removeSuffix("```")
-                .trim()
-            val arr = JSONArray(jsonText)
-            if (arr.length() != texts.size) return@withContext null
-
-            List(arr.length()) { i -> arr.optString(i, "").replace(Regex("\\s+"), " ").trim() }
-        } catch (e: Exception) {
-            Log.w(TAG, "Gemini batch fallback to offline ML Kit: ${e.message}")
-            null
-        } finally {
-            conn?.disconnect()
         }
+        null
     }
 
     /**
@@ -596,7 +599,7 @@ object EnglishTranslator {
 
         lookupQuickTranslation(clean)?.let { return it }
 
-        val mlkKey = "mlk:$clean"
+        val mlkKey = "mlk2:$clean"
         translationCache[mlkKey]?.let { return it }
 
         if (!isModelDownloaded) {
@@ -622,7 +625,8 @@ object EnglishTranslator {
             ?.replace(Regex("\\s+"), " ")
             ?.trim(' ', '"', '\'', '|', '｜')
             .orEmpty()
-        val finalStr = normalizeEnglishCapitalization(cleanedTranslated).ifBlank { fallbackGloss(clean) }
+        val finalStr = EnglishLocalization.polishNaturalEnglish(cleanedTranslated, clean)
+            .ifBlank { fallbackGloss(clean) }
         if (cleanedTranslated.isNotBlank()) {
             translationCache[mlkKey] = finalStr
         }

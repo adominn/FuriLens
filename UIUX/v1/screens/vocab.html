@@ -45,14 +45,20 @@
               <button type="button" class="btn btn-secondary btn-sm" data-open-packs>⋮ Tools</button>
             </div>
 
-            <!-- Word List / JLPT Chart Segmented Control -->
-            <div class="segmented-control two">
+            <!-- Word List / Folders / JLPT Chart Segmented Control -->
+            <div class="segmented-control three">
               <button type="button" class="seg-btn active" data-lib-mode="list">Word List</button>
+              <button type="button" class="seg-btn" data-lib-mode="folders">Folders (3)</button>
               <button type="button" class="seg-btn" data-lib-mode="chart">JLPT Chart</button>
             </div>
 
             <!-- PANE 1: WORD LIST -->
             <div data-lib-pane="list" style="display:flex;flex-direction:column;gap:10px">
+              <!-- Active Session Folder Filter Banner (shown when opening a Folder) -->
+              <div class="folder-banner" data-active-folder-banner>
+                <span data-active-folder-name>Folder: Kotone Commu 5</span>
+                <button type="button" data-clear-folder-filter style="background:none;border:none;color:inherit;font-weight:700;cursor:pointer;padding:0">✕ Clear</button>
+              </div>
               <div class="search-row">
                 <input type="search" class="search-input" placeholder="Search kanji, kana, romaji, EN..." aria-label="Search vocabulary">
                 <button type="button" class="filter-btn" data-open-filters>Filter (1) ▾</button>
@@ -141,7 +147,78 @@
               </div>
             </div>
 
-            <!-- PANE 2: JLPT CHART -->
+            <!-- PANE 2: SESSION FOLDERS -->
+            <div data-lib-pane="folders" style="display:none;flex-direction:column;gap:10px">
+              <div class="flex justify-between items-center">
+                <div style="font-size:12px;color:var(--text-secondary)">Kanji captured via bubble <strong>REC</strong> sessions</div>
+                <button type="button" class="btn btn-primary btn-sm" data-new-folder-btn>+ New Folder</button>
+              </div>
+
+              <div class="folder-card" data-folder-card>
+                <div class="flex justify-between items-center">
+                  <div>
+                    <div style="font-weight:700;font-size:14.5px" data-folder-title>Kotone Commu 5</div>
+                    <div class="num" style="font-size:11.5px;color:var(--text-secondary);margin-top:2px">24 words · 8 learned (33%) · Today</div>
+                  </div>
+                  <span class="pill-badge cyan">Gakumas</span>
+                </div>
+                <div class="folder-progress-track"><div class="folder-progress-fill" style="width:33%"></div></div>
+                <div class="folder-actions">
+                  <div class="flex gap-2">
+                    <button type="button" class="btn btn-secondary btn-sm" data-folder-open>Open Words</button>
+                    <a href="quiz.html" class="btn btn-primary btn-sm">Quiz &rarr;</a>
+                  </div>
+                  <div class="flex gap-1">
+                    <button type="button" class="btn btn-secondary btn-sm" data-folder-rename title="Rename folder">✎</button>
+                    <button type="button" class="btn btn-danger-outline btn-sm" data-folder-delete title="Delete folder">✕</button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="folder-card" data-folder-card>
+                <div class="flex justify-between items-center">
+                  <div>
+                    <div style="font-weight:700;font-size:14.5px" data-folder-title>Ado — Shinka Lyrics</div>
+                    <div class="num" style="font-size:11.5px;color:var(--text-secondary);margin-top:2px">31 words · 5 learned (16%) · Yesterday</div>
+                  </div>
+                  <span class="pill-badge">Lyrics</span>
+                </div>
+                <div class="folder-progress-track"><div class="folder-progress-fill" style="width:16%"></div></div>
+                <div class="folder-actions">
+                  <div class="flex gap-2">
+                    <button type="button" class="btn btn-secondary btn-sm" data-folder-open>Open Words</button>
+                    <a href="quiz.html" class="btn btn-primary btn-sm">Quiz &rarr;</a>
+                  </div>
+                  <div class="flex gap-1">
+                    <button type="button" class="btn btn-secondary btn-sm" data-folder-rename title="Rename folder">✎</button>
+                    <button type="button" class="btn btn-danger-outline btn-sm" data-folder-delete title="Delete folder">✕</button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="folder-card" data-folder-card>
+                <div class="flex justify-between items-center">
+                  <div>
+                    <div style="font-weight:700;font-size:14.5px" data-folder-title>Midterm Skill Cards</div>
+                    <div class="num" style="font-size:11.5px;color:var(--text-secondary);margin-top:2px">18 words · 14 learned (78%) · 2d ago</div>
+                  </div>
+                  <span class="pill-badge learned">78%</span>
+                </div>
+                <div class="folder-progress-track"><div class="folder-progress-fill" style="width:78%"></div></div>
+                <div class="folder-actions">
+                  <div class="flex gap-2">
+                    <button type="button" class="btn btn-secondary btn-sm" data-folder-open>Open Words</button>
+                    <a href="quiz.html" class="btn btn-primary btn-sm">Quiz &rarr;</a>
+                  </div>
+                  <div class="flex gap-1">
+                    <button type="button" class="btn btn-secondary btn-sm" data-folder-rename title="Rename folder">✎</button>
+                    <button type="button" class="btn btn-danger-outline btn-sm" data-folder-delete title="Delete folder">✕</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- PANE 3: JLPT CHART -->
             <div data-lib-pane="chart" style="display:none;flex-direction:column;gap:10px">
               <div class="chip-row" data-chip-group>
                 <button type="button" class="m3-chip selected">N5 · 79</button>
@@ -261,8 +338,8 @@
           <div class="panel">
             <div class="section-label">Try It Here</div>
             <ul style="margin:0;padding-left:18px;color:var(--text-secondary);display:flex;flex-direction:column;gap:8px">
-              <li>Click <strong>+ Anki</strong> on any row to preview the live AnkiDroid export toast.</li>
-              <li>Click <strong>⋮ Tools</strong> to open the Reading Packs &amp; JSON Backup sheet, or <strong>Filter (1) ▾</strong> for the filter sheet.</li>
+              <li>Switch to <strong>Folders (3)</strong> to preview Session Folders — try <strong>Open Words</strong>, <strong>✎ Rename</strong>, <strong>Quiz &rarr;</strong>, or <strong>✕ Delete</strong> (keeps words safe in Word List).</li>
+              <li>Click <strong>+ Anki</strong> on any row or <strong>⋮ Tools</strong> for Reading Packs &amp; JSON Backup.</li>
               <li>Switch to <strong>JLPT Chart</strong> and click unlocked tiles to preview the batch multi-select bar.</li>
             </ul>
           </div>

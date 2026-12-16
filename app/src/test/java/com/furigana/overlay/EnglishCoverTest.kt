@@ -216,4 +216,73 @@ class EnglishCoverTest {
         assertEquals("Producing", EnglishTranslator.lookupQuickTranslation("プロデュース中"))
         assertEquals("Pass", EnglishTranslator.lookupQuickTranslation("パス"))
     }
+
+    @Test
+    fun naturalEnglishLocalizationFixesRoboticMtAndGamePatterns() {
+        assertEquals("Week 6", EnglishTranslator.lookupQuickTranslation("6週目"))
+        assertEquals("Day 3", EnglishTranslator.lookupQuickTranslation("3日目"))
+        assertEquals("Ep. 12", EnglishTranslator.lookupQuickTranslation("第12話"))
+        assertEquals("Road to Challenge Missions", EnglishTranslator.lookupQuickTranslation("チャレンジミッションへの道"))
+        assertEquals("Campaign", EnglishTranslator.lookupQuickTranslation("キャンバーン"))
+        assertTrue(EnglishCoverStability.isTrivialNoise("へ"))
+        assertTrue(EnglishCoverStability.isTrivialNoise("の"))
+
+        assertEquals(
+            "Producing",
+            EnglishLocalization.polishNaturalEnglish("Currently producing", "プロデュース中")
+        )
+        assertEquals(
+            "Edit Profile Card",
+            EnglishLocalization.polishNaturalEnglish("Edit your business card", "名刺編集")
+        )
+        assertEquals(
+            "Whether the path ahead is right",
+            EnglishLocalization.polishNaturalEnglish("It is also whether the path ahead is right", "行く先が正しいかどうかも")
+        )
+        assertEquals(
+            "Nothing is certain",
+            EnglishLocalization.polishNaturalEnglish("There is no certain thing", "確かなものは何もない")
+        )
+        assertEquals(
+            "Win to claim rewards!",
+            EnglishLocalization.polishNaturalEnglish("Win in order to claim rewards !", "報酬を獲得するために勝つ！")
+        )
+    }
+
+    @Test
+    fun englishOverlayLayoutAlignsLyricsColumnToSharedLeftRulerAndKeepsHudCentered() {
+        val viewW = 1080f
+        val viewH = 2340f
+        val density = 3f
+        val blocks = listOf(
+            // Active bold lyric line (slightly larger & left-shifted by 6px)
+            EnglishOverlayLayout.BlockSpec(left = 86f, top = 500f, right = 820f, bottom = 562f, sourceLineHeightPx = 62f),
+            // Short lyric line (previously fell into centered HUD branch!)
+            EnglishOverlayLayout.BlockSpec(left = 94f, top = 760f, right = 420f, bottom = 810f, sourceLineHeightPx = 50f),
+            // Normal lyric line with slight OCR left jitter
+            EnglishOverlayLayout.BlockSpec(left = 90f, top = 920f, right = 740f, bottom = 970f, sourceLineHeightPx = 50f),
+            // Bottom multi-button HUD row (Share + Translate side-by-side) -> MUST stay centered HUD, not left column
+            EnglishOverlayLayout.BlockSpec(left = 220f, top = 2050f, right = 480f, bottom = 2110f, sourceLineHeightPx = 46f),
+            EnglishOverlayLayout.BlockSpec(left = 540f, top = 2050f, right = 840f, bottom = 2110f, sourceLineHeightPx = 46f)
+        )
+
+        val plans = EnglishOverlayLayout.planBlocks(blocks, viewW, viewH, density)
+        assertEquals(5, plans.size)
+
+        // All 3 lyrics lines belong to the exact same left-aligned column with sharedLeft = 86f and medianH = 50f
+        assertTrue(plans[0].isLeftColumn)
+        assertTrue(plans[1].isLeftColumn)
+        assertTrue(plans[2].isLeftColumn)
+        assertEquals(plans[0].columnId, plans[1].columnId)
+        assertEquals(plans[0].columnId, plans[2].columnId)
+        assertEquals(86f, plans[0].sharedLeftPx, 0.1f)
+        assertEquals(86f, plans[1].sharedLeftPx, 0.1f)
+        assertEquals(86f, plans[2].sharedLeftPx, 0.1f)
+        assertEquals(50f, plans[0].columnMedianLineHPx, 0.1f)
+        assertEquals(50f, plans[1].columnMedianLineHPx, 0.1f)
+
+        // Bottom horizontal HUD buttons are NOT treated as left-column lyrics
+        assertFalse(plans[3].isLeftColumn)
+        assertFalse(plans[4].isLeftColumn)
+    }
 }

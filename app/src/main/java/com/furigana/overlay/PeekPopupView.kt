@@ -15,6 +15,7 @@ import android.view.View
 import android.view.ViewConfiguration
 import android.view.inputmethod.EditorInfo
 import android.widget.EditText
+import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.TextView
 import kotlin.math.abs
@@ -41,9 +42,15 @@ data class PeekEntryPage(
 class PeekPopupView(
     context: Context,
     pagesInput: List<PeekEntryPage>,
+    private val sourceSentence: String = "",
     private val onSpeak: (String) -> Unit,
     private val onToggleMastered: (String, Boolean) -> Unit,
     private val onSaveCustomReading: (String, String) -> Unit,
+    private val onExportAnki: (PeekEntryPage, String) -> Unit = { _, _ -> },
+    private val onRequestBreakdown: (String, (List<SentenceTokenInfo>) -> Unit) -> Unit = { _, cb -> cb(emptyList()) },
+    private val onRequestAiExplain: (String, PeekEntryPage, (Result<GrammarExplanation>) -> Unit) -> Unit = { _, _, cb ->
+        cb(Result.failure(IllegalStateException("NO_API_KEY")))
+    },
     private val onRequestKeyboardFocus: (Boolean) -> Unit,
     private val onDragBy: (dx: Int, dy: Int) -> Unit,
     private val onDismiss: () -> Unit
@@ -70,6 +77,17 @@ class PeekPopupView(
     private val tvEng: TextView
     private val tvPagerLabel: TextView
     private val btnLearned: TextView
+    private val btnAnki: TextView
+    private val btnBreakdown: TextView
+    private val btnAiExplain: TextView
+    private val breakdownDrawer: LinearLayout
+    private val tokenScrollView: HorizontalScrollView
+    private val tokenChipRow: LinearLayout
+    private val tvTokenDetail: TextView
+    private val explainDrawer: LinearLayout
+    private val tvExplainBody: TextView
+    private var breakdownLoaded = false
+    private var explainLoadedForWord: String? = null
     private val editRow: LinearLayout
     private val etReadingView: EditText
 
@@ -289,6 +307,88 @@ class PeekPopupView(
         actions.addView(btnLearned)
         addView(actions)
 
+        // Phase 3 Study Strip: + Anki · Breakdown (Offline Kuromoji) · ✨ Explain (Optional BYOK Gemini)
+        val studyStrip = LinearLayout(context).apply {
+            orientation = HORIZONTAL
+            gravity = Gravity.START
+            layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
+                topMargin = (8 * density).toInt()
+            }
+        }
+
+        btnAnki = makeCompactToolChip("+ Anki", Color.parseColor("#0D2B22"), Color.parseColor("#34D399"), Color.parseColor("#1D5A47")) {
+            val cur = pages[currentPageIndex]
+            onExportAnki(cur, sourceSentence)
+            btnAnki.text = "✓ Anki"
+        }
+        btnBreakdown = makeCompactToolChip("Breakdown", Color.parseColor("#112533"), Color.parseColor("#38BDF8"), Color.parseColor("#1F4660")) {
+            toggleBreakdownDrawer()
+        }
+        btnAiExplain = makeCompactToolChip("✨ Explain", Color.parseColor("#23193E"), Color.parseColor("#C4B5FD"), Color.parseColor("#4C3882")) {
+            toggleAiExplainDrawer()
+        }
+
+        studyStrip.addView(btnAnki)
+        studyStrip.addView(btnBreakdown)
+        studyStrip.addView(btnAiExplain)
+        addView(studyStrip)
+
+        // Slice 3 Drawer: Offline Kuromoji Sentence & Particle Breakdown
+        breakdownDrawer = LinearLayout(context).apply {
+            orientation = VERTICAL
+            visibility = View.GONE
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#0C121D"))
+                cornerRadius = 10f * density
+                setStroke((1f * density).toInt(), Color.parseColor("#1E3348"))
+            }
+            setPadding((9 * density).toInt(), (8 * density).toInt(), (9 * density).toInt(), (8 * density).toInt())
+            layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
+                topMargin = (8 * density).toInt()
+            }
+        }
+        tokenChipRow = LinearLayout(context).apply {
+            orientation = HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        tokenScrollView = HorizontalScrollView(context).apply {
+            isHorizontalScrollBarEnabled = false
+            addView(tokenChipRow)
+        }
+        tvTokenDetail = TextView(context).apply {
+            textSize = 11.5f
+            setTextColor(Color.parseColor("#CBD5E1"))
+            setLineSpacing(2f * density, 1f)
+            layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
+                topMargin = (6 * density).toInt()
+            }
+        }
+        breakdownDrawer.addView(tokenScrollView)
+        breakdownDrawer.addView(tvTokenDetail)
+        addView(breakdownDrawer)
+
+        // Slice 4 Drawer: Optional BYOK Gemini ✨ Explain
+        explainDrawer = LinearLayout(context).apply {
+            orientation = VERTICAL
+            visibility = View.GONE
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#18132B"))
+                cornerRadius = 10f * density
+                setStroke((1f * density).toInt(), Color.parseColor("#4C3882"))
+            }
+            setPadding((10 * density).toInt(), (8 * density).toInt(), (10 * density).toInt(), (8 * density).toInt())
+            layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
+                topMargin = (8 * density).toInt()
+            }
+        }
+        tvExplainBody = TextView(context).apply {
+            textSize = 11.8f
+            setTextColor(Color.parseColor("#E2E8F0"))
+            setLineSpacing(2.5f * density, 1f)
+        }
+        explainDrawer.addView(tvExplainBody)
+        addView(explainDrawer)
+
         bindCurrentPage()
     }
 
@@ -324,7 +424,148 @@ class PeekPopupView(
             onRequestKeyboardFocus(false)
         }
         etReadingView.setText(page.reading)
+        btnAnki.text = "+ Anki"
         updateLearnedButtonUi(page.isMastered)
+    }
+
+    private fun toggleBreakdownDrawer() {
+        val opening = breakdownDrawer.visibility != View.VISIBLE
+        if (!opening) {
+            breakdownDrawer.visibility = View.GONE
+            return
+        }
+        explainDrawer.visibility = View.GONE
+        breakdownDrawer.visibility = View.VISIBLE
+        if (breakdownLoaded) return
+
+        val sentenceToAnalyze = sourceSentence.ifBlank { pages[currentPageIndex].word }
+        tvTokenDetail.text = "Analyzing \"$sentenceToAnalyze\" offline..."
+        onRequestBreakdown(sentenceToAnalyze) { tokens ->
+            breakdownLoaded = true
+            tokenChipRow.removeAllViews()
+            if (tokens.isEmpty()) {
+                tvTokenDetail.text = "No tokens available for this span."
+                return@onRequestBreakdown
+            }
+            val currentWord = pages[0].word
+            var initialIdx = tokens.indexOfFirst { it.surface == currentWord || it.baseForm == currentWord }
+            if (initialIdx < 0) initialIdx = 0
+
+            val chipViews = ArrayList<TextView>(tokens.size)
+            fun selectChip(idx: Int) {
+                for (i in chipViews.indices) {
+                    val active = i == idx
+                    val tok = tokens[i]
+                    val (bgCol, strokeCol) = tokenColors(tok.category, active)
+                    (chipViews[i].background as? GradientDrawable)?.apply {
+                        setColor(bgCol)
+                        setStroke((1.1f * density).toInt(), strokeCol)
+                    }
+                }
+                tvTokenDetail.text = KuromojiSentenceBreakdown.formatDetailLine(tokens[idx])
+            }
+
+            for (i in tokens.indices) {
+                val tok = tokens[i]
+                val (bgCol, strokeCol) = tokenColors(tok.category, i == initialIdx)
+                val chip = TextView(context).apply {
+                    text = "${tok.surface} · ${tok.posLabel}"
+                    textSize = 11f
+                    typeface = Typeface.DEFAULT_BOLD
+                    setTextColor(Color.parseColor("#F1F5F9"))
+                    background = GradientDrawable().apply {
+                        setColor(bgCol)
+                        cornerRadius = 8f * density
+                        setStroke((1.1f * density).toInt(), strokeCol)
+                    }
+                    setPadding((8 * density).toInt(), (4 * density).toInt(), (8 * density).toInt(), (4 * density).toInt())
+                    layoutParams = LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply {
+                        marginEnd = (6 * density).toInt()
+                    }
+                    setOnClickListener { selectChip(i) }
+                }
+                chipViews.add(chip)
+                tokenChipRow.addView(chip)
+            }
+            selectChip(initialIdx)
+        }
+    }
+
+    private fun tokenColors(category: TokenPosCategory, selected: Boolean): Pair<Int, Int> {
+        if (selected) return Color.parseColor("#16405C") to Color.parseColor("#38BDF8")
+        return when (category) {
+            TokenPosCategory.PARTICLE -> Color.parseColor("#2B2312") to Color.parseColor("#FBBF24")
+            TokenPosCategory.AUX -> Color.parseColor("#23193E") to Color.parseColor("#A78BFA")
+            TokenPosCategory.VERB -> Color.parseColor("#0D2B22") to Color.parseColor("#34D399")
+            else -> Color.parseColor("#162030") to Color.parseColor("#334155")
+        }
+    }
+
+    private fun toggleAiExplainDrawer() {
+        val opening = explainDrawer.visibility != View.VISIBLE
+        if (!opening) {
+            explainDrawer.visibility = View.GONE
+            return
+        }
+        breakdownDrawer.visibility = View.GONE
+        explainDrawer.visibility = View.VISIBLE
+        val cur = pages[currentPageIndex]
+        if (explainLoadedForWord == cur.word) return
+
+        val sentence = sourceSentence.ifBlank { cur.word }
+        tvExplainBody.text = "✨ Analyzing sentence nuance..."
+        onRequestAiExplain(sentence, cur) { result ->
+            result.onSuccess { exp ->
+                explainLoadedForWord = cur.word
+                val ssb = SpannableStringBuilder()
+                if (exp.naturalEnglish.isNotBlank()) {
+                    appendStyledLabel(ssb, "Natural EN: ", Color.parseColor("#C4B5FD"))
+                    appendColoredValue(ssb, exp.naturalEnglish, Color.parseColor("#F8FAFC"))
+                }
+                if (exp.nuance.isNotBlank()) {
+                    if (ssb.isNotEmpty()) ssb.append('\n')
+                    appendStyledLabel(ssb, "Nuance: ", Color.parseColor("#38BDF8"))
+                    appendColoredValue(ssb, exp.nuance, Color.parseColor("#CBD5E1"))
+                }
+                if (exp.grammarNote.isNotBlank()) {
+                    if (ssb.isNotEmpty()) ssb.append('\n')
+                    appendStyledLabel(ssb, "Grammar: ", Color.parseColor("#34D399"))
+                    appendColoredValue(ssb, exp.grammarNote, Color.parseColor("#CBD5E1"))
+                }
+                tvExplainBody.text = ssb
+            }.onFailure { err ->
+                if (err.message == "NO_API_KEY") {
+                    tvExplainBody.text =
+                        "Add a free Gemini API key in Settings → Smart Scanning to enable ✨ Explain, or tap Breakdown for instant offline analysis."
+                } else {
+                    tvExplainBody.text =
+                        "AI Explain unavailable right now (${err.message ?: "offline"}). Tap Breakdown for instant offline grammar analysis."
+                }
+            }
+        }
+    }
+
+    private fun makeCompactToolChip(
+        label: String,
+        bgColor: Int,
+        textColor: Int,
+        strokeColor: Int,
+        onClick: () -> Unit
+    ): TextView = TextView(context).apply {
+        text = label
+        textSize = 11.5f
+        typeface = Typeface.DEFAULT_BOLD
+        setTextColor(textColor)
+        background = GradientDrawable().apply {
+            setColor(bgColor)
+            cornerRadius = 9f * density
+            setStroke((1f * density).toInt(), strokeColor)
+        }
+        setPadding((9 * density).toInt(), (5 * density).toInt(), (9 * density).toInt(), (5 * density).toInt())
+        layoutParams = LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply {
+            marginEnd = (6 * density).toInt()
+        }
+        setOnClickListener { onClick() }
     }
 
     private fun bindOtherReadings(page: PeekEntryPage) {
@@ -410,6 +651,15 @@ class PeekPopupView(
             etReadingView.getLocationOnScreen(loc)
             if (ev.rawX >= loc[0] && ev.rawX <= loc[0] + etReadingView.width &&
                 ev.rawY >= loc[1] && ev.rawY <= loc[1] + etReadingView.height
+            ) {
+                return false
+            }
+        }
+        if (tokenScrollView.isShown) {
+            val loc = IntArray(2)
+            tokenScrollView.getLocationOnScreen(loc)
+            if (ev.rawX >= loc[0] && ev.rawX <= loc[0] + tokenScrollView.width &&
+                ev.rawY >= loc[1] && ev.rawY <= loc[1] + tokenScrollView.height
             ) {
                 return false
             }

@@ -152,4 +152,18 @@ The Sumi Precision & Washi Light design system (`v1`–`v2`), Radial Freely-Floa
 ### Slice 4 — Optional BYOK Gemini `✨ Explain` Inside Peek (`AiGrammarClient.kt`)
 1. **Builds on existing `KEY_EN_USE_GEMINI` + `KEY_GEMINI_API_KEY` (`SCR-05`):**
    - Adds a **`✨ Explain`** action button in **Peek Popup** next to `Breakdown`.
-   - Sends only the single Japanese sentence + tapped word to `gemini-2.0-flash` and renders a 3-line card (*Natural Translation*, *Nuance in this scene*, *Grammar note*). If offline or unkeyed, points cleanly to Settings or falls back to Offline Breakdown.
+   - Sends only the single Japanese sentence + tapped word to `gemini-3.5-flash-lite` and renders a 3-line card (*Natural Translation*, *Nuance in this scene*, *Grammar note*). If offline or unkeyed, points cleanly to Settings or falls back to Offline Breakdown.
+
+---
+
+## 7. Session Kanji Folders (`REC`) Plan (`DB_VERSION = 7`)
+
+Allows learners to record all kanji detected during a specific game chapter, commu, or song directly into a named **Session Folder** with zero extra OCR overhead:
+1. **Toggleable Bubble Pill (`SCR-05` & `SCR-04`):**
+   - Adds an optional **`REC`** satellite pill (`KEY_BUBBLE_SHOW_FOLDER`, default ON, live-previewed in Settings) alongside `AUTO`, `PEEK`, and `EN`, extending `RadialBubbleLayout` to support up to 5 satellites without overlapping `SCAN` or screen edges.
+   - Tapping **`REC`** opens a lightweight floating **Start Session Folder** card (pre-filled default like `"Gakumas · Dec 16 12:30"` + 1-tap recent folder chips, or instant auto-start if `"Ask folder name"` is turned off in Settings).
+   - While recording, `REC ●` and the collapsed handle dot glow coral/rose (`#FB7185`), and a compact top-center pill (`REC · Kotone Commu 5 (6) [Stop]`) tracks captured words live. Tapping `REC ●` again ends the session cleanly.
+2. **Normalized Relational Storage (`VocabDatabase.kt` v7 + `BackupManager.kt`):**
+   - Adds `vocab_folders(id, name, created_at, updated_at)` and many-to-many join `vocab_folder_words(folder_id, word, added_at)` inside the existing background scan transaction (~0.1 ms, zero duplicated vocab rows, synced Learned/SRS state everywhere).
+3. **Library Folders & Folder Quiz (`SCR-02` & `SCR-03`):**
+   - Upgrades Library's top switcher to **3 segments (`Word List` | `Folders` | `JLPT Chart`)**: view folder cards with word count, mastery bar, **Open Words** (filters Word List with a dismissible `"Folder: ... ✕"` banner), **Rename**, **Quiz →** (launches Quiz scoped strictly to that folder), and **Delete** (keeps words safely in the main Word List).

@@ -27,7 +27,8 @@ data class FuriganaItem(
     val lineId: Int = 0,
     val baseWord: String = kanji,
     val fullReading: String = reading,
-    val isMastered: Boolean = false
+    val isMastered: Boolean = false,
+    val sourceSentence: String = ""
 )
 
 /**
@@ -36,7 +37,8 @@ data class FuriganaItem(
 data class DetectedWord(
     val baseForm: String,
     val surface: String,
-    val surfaceReading: String
+    val surfaceReading: String,
+    val sourceSentence: String = ""
 )
 
 data class BoxRegion(

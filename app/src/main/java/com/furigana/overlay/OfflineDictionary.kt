@@ -120,6 +120,7 @@ object OfflineDictionary {
     private val kanjiCache = LruCache<String, DictEntry>(1_024)
     private val kanjiReadingsCache = LruCache<String, KanjiReadings>(1_024)
     private val wordAltReadingsCache = LruCache<String, List<String>>(1_024)
+    private val prefixCompoundsCache = LruCache<String, List<Triple<String, String, String>>>(1_024)
     private val jlptCache = LruCache<String, String>(2_048)
     private val jlptChartCache = LinkedHashMap<String, List<JlptKanjiInfo>>()
 
@@ -187,6 +188,39 @@ object OfflineDictionary {
     }
 
     fun lookupWordEntry(word: String): DictEntry? = queryThreeCol("words", "word", word, wordCache)
+
+    /**
+     * Ultra-fast B-tree range scan on `words(word PRIMARY KEY)` returning up to [limit] common
+     * longer compounds starting with [prefix] (e.g. `音` -> `音楽`, `音声`).
+     */
+    fun findPrefixCompounds(prefix: String, limit: Int = 2): List<Triple<String, String, String>> {
+        val clean = prefix.trim()
+        if (clean.isEmpty()) return emptyList()
+        prefixCompoundsCache.get(clean)?.let { return it }
+
+        val database = db ?: return emptyList()
+        val found = try {
+            val candidates = ArrayList<Triple<String, String, String>>(12)
+            database.rawQuery(
+                "SELECT word, reading, english FROM words WHERE word > ? AND word < ? LIMIT 18",
+                arrayOf(clean, "$clean\uFFFF")
+            ).use { c ->
+                while (c.moveToNext()) {
+                    val w = c.getString(0)
+                    val r = c.getString(1)
+                    val e = c.getString(2)
+                    if (w.length > clean.length && w.length <= clean.length + 4 && e.isNotBlank()) {
+                        candidates.add(Triple(w, r, e))
+                    }
+                }
+            }
+            candidates.sortedBy { it.first.length }.take(limit)
+        } catch (_: Exception) {
+            emptyList()
+        }
+        prefixCompoundsCache.put(clean, found)
+        return found
+    }
 
     fun lookupWordSense(word: String, reading: String): DictEntry? {
         val cleanReading = FuriganaAligner.katakanaToHiragana(reading.trim())

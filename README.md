@@ -2,7 +2,24 @@
 
 An offline, lightweight Android overlay app built to display context-aware hiragana **furigana** right over kanji while playing Japanese games like **Gakuen Idolmaster (Gakumas)**, reading manga, or following lyrics — without modifying or hooking the game.
 
+## Download & Install (Android)
+
+👉 **[Download Latest APK (GitHub Releases)](https://github.com/adominn/FuriLens/releases/latest)**
+
+1. Open the link above on your Android phone and tap **`FuriLens-v1.3.0.apk`** under **Assets**.
+2. Tap the downloaded APK and allow **"Install unknown apps"** if prompted.
+3. Open **FuriLens** → grant **Display over other apps** and enable **Accessibility Service (Persistent Mode)** for screen-lock-safe scanning.
+
+*(Local Windows copy is also saved at `FuriLens-latest.apk` after building.)*
+
 ## Features Implemented
+
+### Phase 3 Highlights
+- **SRS Review Engine & In-Game Sentence Mining:** 7-stage spaced repetition (`4h → 1d → 3d → 7d → 14d → 30d`), Home **SRS Reviews Due** banner, highlighted context sentences in Library & Quiz, and **Due Reviews** priority quiz mode.
+- **4 Overlay Furigana Themes:** Switch between **Cyan Night**, **Sakura**, **Warm Amber**, and **Clean White** with live preview in Settings.
+- **1-Tap AnkiDroid Mining & Community Reading Packs:** Export kanji cards directly into AnkiDroid (`+ Anki` with TSV clipboard fallback), install the built-in 45-term **Gakumas Idol Starter Pack**, and export/restore full JSON backups via Android SAF.
+- **Offline Kuromoji Sentence Breakdown & Optional BYOK `✨ Explain`:** Clickable token chips (POS, base form, particles, JMdict gloss) completely offline inside Peek, plus optional Gemini (`gemini-3.5-flash-lite`) contextual explanation.
+- **Natural Full-English Cover (`EN`):** Left-aligned uniform column layout, background color matching, expanded game UI glossary, and optional BYOK Gemini batch localization.
 
 ### Core Overlay & OCR Engine
 - **100% Offline Japanese OCR & Readings:** Bundled **Google ML Kit Japanese Text Recognition v2** + **Kuromoji IPADIC** + **JMdict** (227k+ words) + **JMnedict** (225k+ Japanese surnames/given names) + **KANJIDIC2** (10k+ kanji) + **JLPT N5–N1** level tags.

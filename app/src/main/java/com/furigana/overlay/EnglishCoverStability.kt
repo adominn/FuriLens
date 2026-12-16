@@ -21,7 +21,7 @@ object EnglishCoverStability {
         '•', '·', '※', '‣', '♪', '♫', '♬', '♩', '⚙', '❓', '？', '?'
     )
 
-    private val HIRAGANA_HE_IN_KATAKANA_START = Regex("([\\u30A0-\\u30FF])へ")
+    private val HIRAGANA_HE_IN_KATAKANA = Regex("([\\u30A0-\\u30FF])へ([\\u30A0-\\u30FF])")
     private val HIRAGANA_HE_BEFORE_KATAKANA = Regex("へ([\\u30A0-\\u30FF])")
     private val MULTI_SPACE = Regex("\\s+")
 
@@ -45,17 +45,19 @@ object EnglishCoverStability {
         text = text.substring(start, end).trim()
         if (text.isEmpty()) return ""
 
-        // Normalize lookalike hiragana 'へ' (U+3078) adjacent to katakana into katakana 'ヘ' (U+30D8)
-        text = HIRAGANA_HE_IN_KATAKANA_START.replace(text, "$1ヘ")
+        // Normalize lookalike hiragana 'へ' (U+3078) inside katakana words without breaking particle 'へ' (e.g. ミッションへの道)
+        text = HIRAGANA_HE_IN_KATAKANA.replace(text, "$1ヘ$2")
         text = HIRAGANA_HE_BEFORE_KATAKANA.replace(text, "ヘ$1")
-        return text
+        return EnglishLocalization.repairOcrJapanese(text)
     }
 
     /**
-     * Returns true if the cleaned text is just 1 ASCII/punctuation character with no real lexical value.
+     * Returns true if the cleaned text is just 1 ASCII/punctuation character or a stray
+     * isolated Japanese particle with no standalone lexical value.
      */
     fun isTrivialNoise(cleaned: String): Boolean {
         if (cleaned.isEmpty()) return true
+        if (EnglishLocalization.isDanglingParticleNoise(cleaned)) return true
         if (cleaned.length == 1) {
             val ch = cleaned[0]
             if (ch in ICON_NOISE_CHARS) return true

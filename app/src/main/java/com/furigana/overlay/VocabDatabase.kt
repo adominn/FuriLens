@@ -17,7 +17,17 @@ data class VocabEntry(
     val lastSeenAt: Long,
     val mastered: Boolean,
     val quizCorrectStreak: Int = 0,
-    val quizWrongCount: Int = 0
+    val quizWrongCount: Int = 0,
+    val srsStage: Int = 0,
+    val nextReviewAt: Long = 0L,
+    val exampleSentence: String = ""
+)
+
+data class WordCapture(
+    val word: String,
+    val reading: String,
+    val english: String,
+    val exampleSentence: String = ""
 )
 
 data class VocabStats(
@@ -48,7 +58,9 @@ data class DashboardSummary(
     val weeklyUniqueKanji: List<DayActivity> = emptyList(),
     val weeklyNewDiscovered: List<DayActivity> = emptyList(),
     val weeklyLearnedKanji: List<DayActivity> = emptyList(),
-    val weeklyNewKanji: List<DayActivity> = emptyList()
+    val weeklyNewKanji: List<DayActivity> = emptyList(),
+    val srsDueCount: Int = 0,
+    val srsActiveCount: Int = 0
 )
 
 data class QuizHistoryEntry(
@@ -92,7 +104,9 @@ internal data class DashboardRollup(
     val weeklyUniqueKanji: List<DayActivity>,
     val weeklyNewDiscovered: List<DayActivity>,
     val weeklyLearnedKanji: List<DayActivity> = emptyList(),
-    val weeklyNewKanji: List<DayActivity> = emptyList()
+    val weeklyNewKanji: List<DayActivity> = emptyList(),
+    val srsDueCount: Int = 0,
+    val srsActiveCount: Int = 0
 )
 
 enum class VocabFilter { ALL, LEARNING, MASTERED }
@@ -118,12 +132,16 @@ class VocabDatabase private constructor(context: Context) :
                 mastered INTEGER NOT NULL DEFAULT 0,
                 mastered_at INTEGER NOT NULL DEFAULT 0,
                 quiz_correct_streak INTEGER NOT NULL DEFAULT 0,
-                quiz_wrong_count INTEGER NOT NULL DEFAULT 0
+                quiz_wrong_count INTEGER NOT NULL DEFAULT 0,
+                srs_stage INTEGER NOT NULL DEFAULT 0,
+                next_review_at INTEGER NOT NULL DEFAULT 0,
+                example_sentence TEXT NOT NULL DEFAULT ''
             )
             """.trimIndent()
         )
         db.execSQL("CREATE INDEX idx_vocab_last_seen ON $TABLE_VOCAB(last_seen_at DESC)")
         db.execSQL("CREATE INDEX idx_vocab_seen_count ON $TABLE_VOCAB(seen_count DESC)")
+        db.execSQL("CREATE INDEX idx_vocab_srs_due ON $TABLE_VOCAB(mastered, srs_stage, next_review_at)")
         createCustomReadingsTable(db)
         createQuizHistoryTable(db)
     }
@@ -195,6 +213,12 @@ class VocabDatabase private constructor(context: Context) :
                 """.trimIndent()
             )
         }
+        if (oldVersion < 6) {
+            safeAddColumn(db, TABLE_VOCAB, "srs_stage", "INTEGER NOT NULL DEFAULT 0")
+            safeAddColumn(db, TABLE_VOCAB, "next_review_at", "INTEGER NOT NULL DEFAULT 0")
+            safeAddColumn(db, TABLE_VOCAB, "example_sentence", "TEXT NOT NULL DEFAULT ''")
+            db.execSQL("CREATE INDEX IF NOT EXISTS idx_vocab_srs_due ON $TABLE_VOCAB(mastered, srs_stage, next_review_at)")
+        }
     }
 
     /**
@@ -202,24 +226,45 @@ class VocabDatabase private constructor(context: Context) :
      * inside a single fast SQLite transaction.
      */
     fun recordBatch(words: List<Triple<String, String, String>>, nowMs: Long = System.currentTimeMillis()) {
+        recordBatchWithContext(
+            words.map { WordCapture(it.first, it.second, it.third) },
+            nowMs
+        )
+    }
+
+    fun recordBatchWithContext(words: List<WordCapture>, nowMs: Long = System.currentTimeMillis()) {
         if (words.isEmpty()) return
         val db = writableDatabase
         db.beginTransaction()
         try {
-            for ((word, reading, english) in words) {
+            for (cap in words) {
+                val word = cap.word
+                val reading = cap.reading
+                val english = cap.english
+                val sentenceRaw = cap.exampleSentence.trim().take(80)
+                val sentence = if (ExampleSentenceProvider.isMeaningfulMinedSentence(word, sentenceRaw)) sentenceRaw else ""
                 if (word.isBlank() || reading.isBlank()) continue
                 val updated = db.rawQuery(
-                    "SELECT seen_count, english FROM $TABLE_VOCAB WHERE word = ?",
+                    "SELECT seen_count, english, example_sentence FROM $TABLE_VOCAB WHERE word = ?",
                     arrayOf(word)
                 ).use { c ->
                     if (c.moveToFirst()) {
                         val existingCount = c.getInt(0)
                         val existingEnglish = c.getString(1)
+                        val existingSentence = c.getString(2) ?: ""
                         val cv = ContentValues().apply {
                             put("seen_count", existingCount + 1)
                             put("last_seen_at", nowMs)
                             if (existingEnglish.isBlank() && english.isNotBlank()) {
                                 put("english", english)
+                            }
+                            val shouldUpgradeSentence = sentence.isNotBlank() && (
+                                existingSentence.isBlank() ||
+                                    !ExampleSentenceProvider.isMeaningfulMinedSentence(word, existingSentence) ||
+                                    (existingSentence.length < 8 && sentence.length >= existingSentence.length + 3)
+                                )
+                            if (shouldUpgradeSentence) {
+                                put("example_sentence", sentence)
                             }
                         }
                         db.update(TABLE_VOCAB, cv, "word = ?", arrayOf(word))
@@ -237,6 +282,9 @@ class VocabDatabase private constructor(context: Context) :
                         put("first_seen_at", nowMs)
                         put("last_seen_at", nowMs)
                         put("mastered", 0)
+                        put("srs_stage", 0)
+                        put("next_review_at", 0L)
+                        put("example_sentence", sentence)
                     }
                     db.insertWithOnConflict(TABLE_VOCAB, null, cv, SQLiteDatabase.CONFLICT_IGNORE)
                 }
@@ -275,7 +323,8 @@ class VocabDatabase private constructor(context: Context) :
             arrayOf(
                 "word", "reading", "english", "seen_count",
                 "first_seen_at", "last_seen_at", "mastered",
-                "quiz_correct_streak", "quiz_wrong_count"
+                "quiz_correct_streak", "quiz_wrong_count",
+                "srs_stage", "next_review_at", "example_sentence"
             ),
             whereSql,
             if (args.isEmpty()) null else args.toTypedArray(),
@@ -293,7 +342,10 @@ class VocabDatabase private constructor(context: Context) :
                     lastSeenAt = c.getLong(5),
                     mastered = c.getInt(6) != 0,
                     quizCorrectStreak = c.getInt(7),
-                    quizWrongCount = c.getInt(8)
+                    quizWrongCount = c.getInt(8),
+                    srsStage = c.getInt(9),
+                    nextReviewAt = c.getLong(10),
+                    exampleSentence = c.getString(11) ?: ""
                 )
                 if (trimmed.isEmpty() || RomajiConverter.matchesVocab(entry, trimmed)) {
                     results.add(entry)
@@ -301,6 +353,36 @@ class VocabDatabase private constructor(context: Context) :
             }
         }
         return results
+    }
+
+    fun getWordEntry(word: String): VocabEntry? {
+        return readableDatabase.query(
+            TABLE_VOCAB,
+            arrayOf(
+                "word", "reading", "english", "seen_count",
+                "first_seen_at", "last_seen_at", "mastered",
+                "quiz_correct_streak", "quiz_wrong_count",
+                "srs_stage", "next_review_at", "example_sentence"
+            ),
+            "word = ?",
+            arrayOf(word),
+            null, null, null, "1"
+        ).use { c ->
+            if (!c.moveToFirst()) null else VocabEntry(
+                word = c.getString(0),
+                reading = c.getString(1),
+                english = c.getString(2),
+                seenCount = c.getInt(3),
+                firstSeenAt = c.getLong(4),
+                lastSeenAt = c.getLong(5),
+                mastered = c.getInt(6) != 0,
+                quizCorrectStreak = c.getInt(7),
+                quizWrongCount = c.getInt(8),
+                srsStage = c.getInt(9),
+                nextReviewAt = c.getLong(10),
+                exampleSentence = c.getString(11) ?: ""
+            )
+        }
     }
 
     fun getStats(): VocabStats {
@@ -324,20 +406,31 @@ class VocabDatabase private constructor(context: Context) :
         val rows = mutableListOf<DashboardStatRow>()
         val jlptCounts = linkedMapOf("N5" to 0, "N4" to 0, "N3" to 0, "N2" to 0, "N1" to 0)
 
+        val nowMs = System.currentTimeMillis()
+        var srsDueCount = 0
+        var srsActiveCount = 0
+
         db.query(
             TABLE_VOCAB,
-            arrayOf("word", "seen_count", "first_seen_at", "last_seen_at", "mastered", "mastered_at"),
+            arrayOf("word", "seen_count", "first_seen_at", "last_seen_at", "mastered", "mastered_at", "srs_stage", "next_review_at"),
             null, null, null, null, null
         ).use { c ->
             while (c.moveToNext()) {
                 val word = c.getString(0)
+                val mastered = c.getInt(4) != 0
+                val srsStage = c.getInt(6)
+                val nextReviewAt = c.getLong(7)
+                if (!mastered && srsStage > 0) {
+                    srsActiveCount++
+                    if (nextReviewAt <= nowMs) srsDueCount++
+                }
                 rows.add(
                     DashboardStatRow(
                         word = word,
                         seenCount = c.getInt(1),
                         firstSeenAt = c.getLong(2),
                         lastSeenAt = c.getLong(3),
-                        mastered = c.getInt(4) != 0,
+                        mastered = mastered,
                         masteredAt = c.getLong(5)
                     )
                 )
@@ -347,7 +440,7 @@ class VocabDatabase private constructor(context: Context) :
             }
         }
 
-        val rollup = computeDashboardRollup(rows, System.currentTimeMillis())
+        val rollup = computeDashboardRollup(rows, nowMs)
 
         // Top 5 high-frequency words still in "Learning" status (best next words to memorize!)
         val focusWords = mutableListOf<VocabEntry>()
@@ -356,7 +449,8 @@ class VocabDatabase private constructor(context: Context) :
             arrayOf(
                 "word", "reading", "english", "seen_count",
                 "first_seen_at", "last_seen_at", "mastered",
-                "quiz_correct_streak", "quiz_wrong_count"
+                "quiz_correct_streak", "quiz_wrong_count",
+                "srs_stage", "next_review_at", "example_sentence"
             ),
             "mastered = 0",
             null,
@@ -376,7 +470,10 @@ class VocabDatabase private constructor(context: Context) :
                         lastSeenAt = c.getLong(5),
                         mastered = false,
                         quizCorrectStreak = c.getInt(7),
-                        quizWrongCount = c.getInt(8)
+                        quizWrongCount = c.getInt(8),
+                        srsStage = c.getInt(9),
+                        nextReviewAt = c.getLong(10),
+                        exampleSentence = c.getString(11) ?: ""
                     )
                 )
             }
@@ -398,32 +495,45 @@ class VocabDatabase private constructor(context: Context) :
             weeklyUniqueKanji = rollup.weeklyUniqueKanji,
             weeklyNewDiscovered = rollup.weeklyNewDiscovered,
             weeklyLearnedKanji = rollup.weeklyLearnedKanji,
-            weeklyNewKanji = rollup.weeklyNewKanji
+            weeklyNewKanji = rollup.weeklyNewKanji,
+            srsDueCount = srsDueCount,
+            srsActiveCount = srsActiveCount
         )
     }
 
     /**
-     * Records a quiz answer outcome for [word].
-     * Increments quiz_correct_streak when [correct] is true; resets streak and increments
-     * quiz_wrong_count when [correct] is false. Returns the updated streak.
+     * Records a quiz answer outcome for [word] and updates its Spaced Repetition (SRS) interval.
      */
-    fun recordQuizAnswer(word: String, correct: Boolean): Int {
+    fun recordQuizAnswer(word: String, correct: Boolean): Int =
+        recordQuizAnswerWithSrs(word, correct).first
+
+    fun recordQuizAnswerWithSrs(
+        word: String,
+        correct: Boolean,
+        nowMs: Long = System.currentTimeMillis()
+    ): Pair<Int, SrsScheduler.SrsUpdate> {
         val db = writableDatabase
         return db.rawQuery(
-            "SELECT quiz_correct_streak, quiz_wrong_count FROM $TABLE_VOCAB WHERE word = ?",
+            "SELECT quiz_correct_streak, quiz_wrong_count, srs_stage FROM $TABLE_VOCAB WHERE word = ?",
             arrayOf(word)
         ).use { c ->
-            if (!c.moveToFirst()) return@use 0
+            if (!c.moveToFirst()) {
+                return@use 0 to SrsScheduler.computeNext(0, correct, nowMs)
+            }
             val oldStreak = c.getInt(0)
             val oldWrong = c.getInt(1)
+            val oldStage = c.getInt(2)
             val newStreak = if (correct) oldStreak + 1 else 0
             val newWrong = if (correct) oldWrong else oldWrong + 1
+            val srsUpdate = SrsScheduler.computeNext(oldStage, correct, nowMs)
             val cv = ContentValues().apply {
                 put("quiz_correct_streak", newStreak)
                 put("quiz_wrong_count", newWrong)
+                put("srs_stage", srsUpdate.newStage)
+                put("next_review_at", srsUpdate.nextReviewAt)
             }
             db.update(TABLE_VOCAB, cv, "word = ?", arrayOf(word))
-            newStreak
+            newStreak to srsUpdate
         }
     }
 
@@ -659,6 +769,156 @@ class VocabDatabase private constructor(context: Context) :
         customReadingsCache.remove(word)
     }
 
+    fun getAllCustomReadings(): Map<String, String> {
+        val map = LinkedHashMap<String, String>()
+        readableDatabase.query(
+            TABLE_CUSTOM_READINGS,
+            arrayOf("word", "reading"),
+            null, null, null, null, "word ASC"
+        ).use { c ->
+            while (c.moveToNext()) {
+                map[c.getString(0)] = c.getString(1)
+            }
+        }
+        return map
+    }
+
+    fun saveCustomReadingsBatch(entries: Map<String, String>): Int {
+        if (entries.isEmpty()) return 0
+        val db = writableDatabase
+        var saved = 0
+        db.beginTransaction()
+        try {
+            for ((rawWord, rawReading) in entries) {
+                val cleanWord = rawWord.trim()
+                val cleanReading = FuriganaAligner.katakanaToHiragana(rawReading.trim())
+                if (cleanWord.isEmpty() || cleanReading.isEmpty()) continue
+                val cv = ContentValues().apply {
+                    put("word", cleanWord)
+                    put("reading", cleanReading)
+                }
+                db.insertWithOnConflict(TABLE_CUSTOM_READINGS, null, cv, SQLiteDatabase.CONFLICT_REPLACE)
+                customReadingsCache[cleanWord] = cleanReading
+                val updateCv = ContentValues().apply { put("reading", cleanReading) }
+                db.update(TABLE_VOCAB, updateCv, "word = ?", arrayOf(cleanWord))
+                saved++
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+        return saved
+    }
+
+    fun exportBackupSnapshot(nowMs: Long = System.currentTimeMillis()): BackupSnapshot {
+        val vocabList = mutableListOf<BackupVocabItem>()
+        readableDatabase.query(
+            TABLE_VOCAB,
+            arrayOf(
+                "word", "reading", "english", "seen_count",
+                "first_seen_at", "last_seen_at", "mastered", "mastered_at",
+                "quiz_correct_streak", "quiz_wrong_count",
+                "srs_stage", "next_review_at", "example_sentence"
+            ),
+            null, null, null, null, "last_seen_at DESC"
+        ).use { c ->
+            while (c.moveToNext()) {
+                vocabList.add(
+                    BackupVocabItem(
+                        word = c.getString(0),
+                        reading = c.getString(1),
+                        english = c.getString(2),
+                        seenCount = c.getInt(3),
+                        firstSeenAt = c.getLong(4),
+                        lastSeenAt = c.getLong(5),
+                        mastered = c.getInt(6) != 0,
+                        masteredAt = c.getLong(7),
+                        quizCorrectStreak = c.getInt(8),
+                        quizWrongCount = c.getInt(9),
+                        srsStage = c.getInt(10),
+                        nextReviewAt = c.getLong(11),
+                        exampleSentence = c.getString(12) ?: ""
+                    )
+                )
+            }
+        }
+        return BackupSnapshot(
+            version = BackupSnapshot.FORMAT_VERSION,
+            exportedAt = nowMs,
+            vocab = vocabList,
+            customReadings = getAllCustomReadings(),
+            quizHistory = getQuizHistory(limit = 500)
+        )
+    }
+
+    fun restoreBackupSnapshot(snapshot: BackupSnapshot): BackupRestoreStats {
+        val db = writableDatabase
+        var vocabCount = 0
+        var customCount = 0
+        var historyCount = 0
+        db.beginTransaction()
+        try {
+            for (item in snapshot.vocab) {
+                val cv = ContentValues().apply {
+                    put("word", item.word)
+                    put("reading", item.reading)
+                    put("english", item.english)
+                    put("seen_count", item.seenCount)
+                    put("first_seen_at", item.firstSeenAt)
+                    put("last_seen_at", item.lastSeenAt)
+                    put("mastered", if (item.mastered) 1 else 0)
+                    put("mastered_at", item.masteredAt)
+                    put("quiz_correct_streak", item.quizCorrectStreak)
+                    put("quiz_wrong_count", item.quizWrongCount)
+                    put("srs_stage", item.srsStage)
+                    put("next_review_at", item.nextReviewAt)
+                    put("example_sentence", item.exampleSentence)
+                }
+                db.insertWithOnConflict(TABLE_VOCAB, null, cv, SQLiteDatabase.CONFLICT_REPLACE)
+                if (item.mastered) masteredWordsCache.add(item.word) else masteredWordsCache.remove(item.word)
+                vocabCount++
+            }
+
+            for ((rawWord, rawReading) in snapshot.customReadings) {
+                val cleanWord = rawWord.trim()
+                val cleanReading = FuriganaAligner.katakanaToHiragana(rawReading.trim())
+                if (cleanWord.isEmpty() || cleanReading.isEmpty()) continue
+                val cv = ContentValues().apply {
+                    put("word", cleanWord)
+                    put("reading", cleanReading)
+                }
+                db.insertWithOnConflict(TABLE_CUSTOM_READINGS, null, cv, SQLiteDatabase.CONFLICT_REPLACE)
+                customReadingsCache[cleanWord] = cleanReading
+                customCount++
+            }
+
+            val existingHistoryTimestamps = HashSet<Long>()
+            db.rawQuery("SELECT completed_at FROM $TABLE_QUIZ_HISTORY", null).use { c ->
+                while (c.moveToNext()) existingHistoryTimestamps.add(c.getLong(0))
+            }
+            for (h in snapshot.quizHistory) {
+                if (h.completedAt > 0L && h.completedAt in existingHistoryTimestamps) continue
+                val cv = ContentValues().apply {
+                    put("completed_at", h.completedAt)
+                    put("pool", h.pool)
+                    put("jlpt_filter", h.jlptFilter)
+                    put("mode", h.mode)
+                    put("score", h.score)
+                    put("total", h.total)
+                    put("best_streak", h.bestStreak)
+                    put("words_graduated", h.wordsGraduated)
+                }
+                db.insert(TABLE_QUIZ_HISTORY, null, cv)
+                existingHistoryTimestamps.add(h.completedAt)
+                historyCount++
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+        return BackupRestoreStats(vocabCount, customCount, historyCount)
+    }
+
     fun buildCsvExport(): String {
         val entries = queryEntries(query = "", filter = VocabFilter.ALL, sort = VocabSort.MOST_SEEN)
         val sb = StringBuilder()
@@ -726,7 +986,7 @@ class VocabDatabase private constructor(context: Context) :
 
     companion object {
         private const val DB_NAME = "furilens_vocab.db"
-        private const val DB_VERSION = 5
+        private const val DB_VERSION = 6
         private const val TABLE_VOCAB = "vocab_entries"
         private const val TABLE_CUSTOM_READINGS = "custom_readings"
         private const val TABLE_QUIZ_HISTORY = "quiz_history"

@@ -4,7 +4,7 @@ import kotlin.random.Random
 
 enum class QuizMode { READING, MEANING, MIXED }
 enum class QuizStatusFilter { LEARNING, MASTERED, ALL }
-enum class QuizFocus { BALANCED, RECENT, MOST_SEEN, MISSED }
+enum class QuizFocus { DUE_REVIEWS, BALANCED, RECENT, MOST_SEEN, MISSED }
 enum class QuizPlayStyle { NORMAL, TIME_ATTACK }
 
 data class QuizQuestion(
@@ -57,9 +57,10 @@ object KanjiQuizEngine {
         mode: QuizMode,
         jlptFilter: Set<String> = emptySet(),
         jlptLookup: (String) -> String? = { null },
-        excludeAnsweredRight: Boolean = false
+        excludeAnsweredRight: Boolean = false,
+        nowMs: Long = System.currentTimeMillis()
     ): List<VocabEntry> {
-        return allEntries.filter { entry ->
+        val baseEligible = allEntries.filter { entry ->
             val statusOk = when (statusFilter) {
                 QuizStatusFilter.LEARNING -> !entry.mastered
                 QuizStatusFilter.MASTERED -> entry.mastered
@@ -67,7 +68,7 @@ object KanjiQuizEngine {
             }
             if (!statusOk) return@filter false
 
-            if (excludeAnsweredRight && entry.quizCorrectStreak > 0) {
+            if (excludeAnsweredRight && focus != QuizFocus.DUE_REVIEWS && entry.quizCorrectStreak > 0) {
                 return@filter false
             }
 
@@ -87,6 +88,16 @@ object KanjiQuizEngine {
             val bucket = if (rawLvl != null && rawLvl in KNOWN_JLPT_LEVELS) rawLvl else "OTHER"
             bucket in jlptFilter
         }
+        if (focus != QuizFocus.DUE_REVIEWS) return baseEligible
+
+        // Scheduled due SRS cards first; if none are due yet, gracefully include unstarted cards in the selected status pool
+        val scheduledDue = baseEligible.filter { SrsScheduler.isScheduledDue(it, nowMs) }
+        return if (scheduledDue.isNotEmpty()) {
+            scheduledDue
+        } else {
+            val unstarted = baseEligible.filter { it.srsStage == 0 }
+            if (unstarted.isNotEmpty()) unstarted else baseEligible
+        }
     }
 
     fun generateSession(
@@ -98,7 +109,8 @@ object KanjiQuizEngine {
         random: Random = Random.Default,
         jlptFilter: Set<String> = emptySet(),
         jlptLookup: (String) -> String? = { null },
-        excludeAnsweredRight: Boolean = false
+        excludeAnsweredRight: Boolean = false,
+        nowMs: Long = System.currentTimeMillis()
     ): List<QuizQuestion> {
         val poolEntries = filterEligibleEntries(
             allEntries = allEntries,
@@ -107,7 +119,8 @@ object KanjiQuizEngine {
             mode = mode,
             jlptFilter = jlptFilter,
             jlptLookup = jlptLookup,
-            excludeAnsweredRight = excludeAnsweredRight
+            excludeAnsweredRight = excludeAnsweredRight,
+            nowMs = nowMs
         )
         if (poolEntries.isEmpty()) return emptyList()
 
@@ -118,6 +131,18 @@ object KanjiQuizEngine {
         }
 
         val ordered = when (focus) {
+            QuizFocus.DUE_REVIEWS -> {
+                val scheduledDue = poolEntries
+                    .filter { SrsScheduler.isScheduledDue(it, nowMs) }
+                    .sortedWith(compareBy<VocabEntry> { it.nextReviewAt }.thenByDescending { it.seenCount })
+                if (scheduledDue.isNotEmpty()) {
+                    scheduledDue.take(targetCount)
+                } else {
+                    poolEntries
+                        .sortedWith(compareByDescending<VocabEntry> { it.seenCount }.thenByDescending { it.lastSeenAt })
+                        .take(targetCount)
+                }
+            }
             QuizFocus.RECENT -> {
                 poolEntries
                     .sortedWith(compareByDescending<VocabEntry> { it.lastSeenAt }.thenByDescending { it.seenCount })

@@ -886,6 +886,9 @@ class OverlayService : Service() {
                 }
             }
 
+            val dbEntry = db.getWordEntry(lookupWord)
+            val minedSentence = item.sourceSentence.ifBlank { dbEntry?.exampleSentence.orEmpty() }
+
             withContext(Dispatchers.Main) {
                 if (!inspectModeEnabled) return@withContext
                 val density = resources.displayMetrics.density
@@ -915,6 +918,7 @@ class OverlayService : Service() {
                 val popup = PeekPopupView(
                     context = this@OverlayService,
                     pagesInput = pages,
+                    sourceSentence = minedSentence,
                     onSpeak = { speakJapanese(it) },
                     onToggleMastered = { w, isLearned ->
                         serviceScope.launch(Dispatchers.IO) {
@@ -944,6 +948,48 @@ class OverlayService : Service() {
                                 Toast.makeText(this@OverlayService, "Saved 「$w」 → $newReading", Toast.LENGTH_SHORT).show()
                                 dismissPeekPopup()
                                 triggerManualScan()
+                            }
+                        }
+                    },
+                    onExportAnki = { page, sent ->
+                        serviceScope.launch(Dispatchers.IO) {
+                            val res = AnkiDroidExporter.exportCard(
+                                context = this@OverlayService,
+                                word = page.word,
+                                reading = page.reading,
+                                english = page.english,
+                                exampleSentence = sent,
+                                jlptLevel = page.jlptLevel
+                            )
+                            withContext(Dispatchers.Main) {
+                                val msg = when (res) {
+                                    is AnkiExportResult.ExportedToAnki -> "Added 「${page.word}」 to AnkiDroid (${res.deckName})"
+                                    is AnkiExportResult.CopiedTsvFallback -> res.message
+                                }
+                                Toast.makeText(this@OverlayService, msg, Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                    },
+                    onRequestBreakdown = { sentence, callback ->
+                        serviceScope.launch(Dispatchers.Default) {
+                            OfflineDictionary.ensureLoaded(this@OverlayService)
+                            val tokens = KuromojiSentenceBreakdown.analyze(sentence)
+                            withContext(Dispatchers.Main) {
+                                callback(tokens)
+                            }
+                        }
+                    },
+                    onRequestAiExplain = { sentence, page, callback ->
+                        val apiKey = OverlayPrefs.getGeminiApiKey(this@OverlayService)
+                        serviceScope.launch(Dispatchers.IO) {
+                            val res = AiGrammarClient.explainInContext(
+                                sentence = sentence,
+                                targetWord = page.word,
+                                targetReading = page.reading,
+                                apiKey = apiKey
+                            )
+                            withContext(Dispatchers.Main) {
+                                callback(res)
                             }
                         }
                     },
@@ -1494,10 +1540,10 @@ class OverlayService : Service() {
                     val dict = OfflineDictionary.lookup(w.baseForm, w.surface, w.surfaceReading)
                     val customR = VocabDatabase.getCachedCustomReading(w.baseForm)
                     val reading = customR ?: w.surfaceReading.ifBlank { dict.reading }
-                    Triple(w.baseForm, reading, dict.english)
+                    WordCapture(w.baseForm, reading, dict.english, w.sourceSentence)
                 }
                 if (batch.isNotEmpty()) {
-                    VocabDatabase.getInstance(this@OverlayService).recordBatch(batch)
+                    VocabDatabase.getInstance(this@OverlayService).recordBatchWithContext(batch)
                 }
             } catch (_: Exception) {}
         }

@@ -1064,6 +1064,130 @@ ruby rt {
 .radial-sat.auto-on { background: #0d2b22; border-color: #34d399; color: #34d399; }
 .radial-sat.peek-on { background: #2a2110; border-color: #fbbf24; color: #fbbf24; }
 .radial-sat.en-on { background: #23193e; border-color: #a78bfa; color: #ddd6fe; }
+.radial-sat.rec-on { background: #3b1522; border-color: #fb7185; color: #fda4af; }
+
+/* Session Folder Recording Pill & Floating Name Card */
+.rec-status-pill {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: none;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  background: rgba(24, 14, 20, 0.94);
+  border: 1px solid #fb7185;
+  color: #ffe4e6;
+  font-size: 11px;
+  font-weight: 700;
+  z-index: 24;
+  white-space: nowrap;
+  box-shadow: var(--shadow-floating);
+}
+.rec-status-pill.visible { display: flex; }
+.rec-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #fb7185;
+}
+
+.session-popup-card {
+  position: absolute;
+  left: 18px;
+  right: 18px;
+  top: 168px;
+  background: rgba(18, 21, 27, 0.97);
+  border: 1px solid #fb7185;
+  border-radius: 16px;
+  padding: 13px 14px;
+  color: #f3f5f8;
+  box-shadow: var(--shadow-floating);
+  z-index: 28;
+  display: none;
+  flex-direction: column;
+  gap: 9px;
+}
+.session-popup-card.open { display: flex; }
+
+.session-input {
+  width: 100%;
+  height: 36px;
+  padding: 0 11px;
+  border-radius: 10px;
+  border: 1px solid #334155;
+  background: #0b0d10;
+  color: #f3f5f8;
+  font-size: 12.5px;
+  outline: none;
+}
+.session-input:focus { border-color: #38bdf8; }
+
+.session-chip {
+  padding: 4px 9px;
+  border-radius: 999px;
+  border: 1px solid #2d3442;
+  background: #191d26;
+  color: #cbd5e1;
+  font-size: 10.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.session-chip:hover { border-color: #38bdf8; color: #7dd3fc; }
+
+/* Library Folders Tab & Active Filter Banner */
+.segmented-control.three {
+  grid-template-columns: repeat(3, 1fr);
+}
+
+.folder-banner {
+  display: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 11px;
+  border-radius: 11px;
+  background: var(--accent-primary-tint);
+  border: 1px solid var(--accent-primary);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--accent-primary);
+}
+.folder-banner.visible { display: flex; }
+
+.folder-card {
+  background: var(--surface-card);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-card);
+  padding: 12px 13px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.folder-card:hover { border-color: var(--accent-primary); }
+
+.folder-progress-track {
+  height: 5px;
+  border-radius: 999px;
+  background: var(--bg-canvas);
+  overflow: hidden;
+}
+.folder-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--semantic-learned);
+}
+
+.folder-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding-top: 4px;
+  border-top: 1px solid var(--border-hairline);
+}
 
 /* Peek Popup Phase 3 Drawers */
 .pp-action-row {

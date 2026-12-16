@@ -44,6 +44,13 @@
               <button type="button" data-peek-done style="background:none;border:none;color:#fbbf24;font-weight:700;cursor:pointer;padding:0">Done</button>
             </div>
 
+            <!-- Session Folder Live Recording Capsule -->
+            <div class="rec-status-pill" data-rec-pill>
+              <span class="rec-dot"></span>
+              <span data-rec-label>REC · Kotone Commu 5 (6)</span>
+              <button type="button" data-rec-stop style="background:none;border:none;color:#fda4af;font-weight:700;cursor:pointer;padding:0;margin-left:2px">Stop</button>
+            </div>
+
             <div class="game-top-chip">
               <div class="jp" style="font-size:11px;color:#94a3b8">プロデュースコミュ</div>
               <div class="jp" style="font-weight:700">いざ！<span class="peek-target" data-kanji-idx="0"><ruby>中間試験<rt>ちゅうかんしけん</rt></ruby></span>へ</div>
@@ -57,14 +64,37 @@
             </div>
 
             <!-- Freely Floating Radial Bubble + Bottom SCAN Capsule -->
-            <button type="button" class="radial-center-wrap" data-radial-center title="Tap to expand radial actions; drag anywhere">
-              あ
+            <button type="button" class="radial-center-wrap" data-radial-center title="Tap to toggle radial actions (stays open until tapped again)">
+              <span data-radial-label>あ</span>
               <span class="handle-dot" data-handle-dot></span>
             </button>
             <button type="button" class="radial-bottom-scan" data-radial-scan>SCAN</button>
             <button type="button" class="radial-sat auto-on" data-radial-sat data-qb-auto>AUTO ●</button>
             <button type="button" class="radial-sat" data-radial-sat data-qb-peek>PEEK</button>
             <button type="button" class="radial-sat" data-radial-sat data-qb-en>EN</button>
+            <button type="button" class="radial-sat" data-radial-sat data-qb-rec>REC</button>
+
+            <!-- Floating Session Folder Name Popup -->
+            <div class="session-popup-card" data-session-popup>
+              <div class="flex justify-between items-center">
+                <strong style="font-size:13.5px;color:#fda4af">● Start Session Folder</strong>
+                <button type="button" data-session-cancel style="background:none;border:none;color:#94a3b8;font-size:14px;cursor:pointer">✕</button>
+              </div>
+              <div style="font-size:11.5px;color:#9ca3af">Every kanji detected while REC is ON saves under this folder.</div>
+              <input type="text" class="session-input" data-session-name-input value="Gakumas · Dec 16 12:30" aria-label="Session folder name">
+              <div>
+                <div style="font-size:10.5px;color:#94a3b8;margin-bottom:5px;font-weight:600">OR RESUME RECENT FOLDER</div>
+                <div class="flex gap-2 wrap">
+                  <button type="button" class="session-chip" data-session-recent="Kotone Commu 5">Kotone Commu 5</button>
+                  <button type="button" class="session-chip" data-session-recent="Ado — Shinka Lyrics">Ado — Shinka Lyrics</button>
+                  <button type="button" class="session-chip" data-session-recent="Midterm Skill Cards">Midterm Skill Cards</button>
+                </div>
+              </div>
+              <div class="flex gap-2" style="margin-top:2px">
+                <button type="button" class="btn btn-secondary btn-sm" style="flex:1" data-session-cancel>Cancel</button>
+                <button type="button" class="btn btn-primary btn-sm" style="flex:1;background:#f43f5e;border-color:#f43f5e;color:#fff" data-session-start>Start REC</button>
+              </div>
+            </div>
 
             <!-- Redesigned Peek Popup -->
             <div class="peek-popup-card" data-peek-popup>
@@ -116,10 +146,10 @@
         <!-- Simulator Controls & Architecture -->
         <aside class="flex-col gap-3">
           <div class="panel">
-            <div class="section-label">SCR-05 · Floating Radial Bubble &amp; Phase 3 Peek</div>
-            <h2 style="font-size:19px;margin-bottom:8px">Free-Float Radial Hub + Smart Wall-Avoidance</h2>
+            <div class="section-label">SCR-05 · Floating Radial Bubble, REC Folders &amp; Peek</div>
+            <h2 style="font-size:19px;margin-bottom:8px">Manual Toggle Radial Hub + Session Folder Capture</h2>
             <p style="color:var(--text-secondary);line-height:1.55">
-              Instead of snapping strictly to an edge or stacking vertically, the controller floats freely anywhere you drag it, with a persistent bottom <strong>SCAN</strong> pill and 3 smart radial satellites (<strong>AUTO</strong>, <strong>PEEK</strong>, <strong>EN</strong>) that fan inward whenever near a screen edge.
+              Tap <strong>あ</strong> to fan out 4 smart radial satellites (<strong>AUTO</strong>, <strong>PEEK</strong>, <strong>EN</strong>, and optional <strong>REC</strong>) — stays open until tapped again. Tapping <strong>REC</strong> prompts for a folder name (with 1-tap recent folders) and saves all kanji scanned during the session into that folder with zero extra OCR cost.
             </p>
             <div style="margin-top:12px">
               <button type="button" class="btn btn-secondary" data-toggle-bubble-pos>Position: Free Float (Center) (Switch)</button>
@@ -129,10 +159,10 @@
           <div class="panel">
             <div class="section-label">Interactive Walkthrough</div>
             <ol style="margin:0;padding-left:18px;color:var(--text-secondary);display:flex;flex-direction:column;gap:8px">
-              <li>Click the floating <strong>あ</strong> hub to fan out radial actions, or tap <strong>SCAN</strong> directly below it anytime.</li>
-              <li>Click <strong>PEEK</strong> in the radial menu — notice only a clean top-center pill + amber kanji highlights appear (game remains playable).</li>
-              <li>Tap <strong class="jp">緊張</strong> in the dialogue box, cycle <strong>◀ / ▶</strong>, then test Phase 3 actions: <strong>+ Anki</strong>, offline <strong>Breakdown</strong> chips, and optional BYOK <strong>✨ Explain</strong>.</li>
-              <li>Click <strong>Position: Free Float (Switch)</strong> above to verify left/right wall inward fanning.</li>
+              <li>Click the floating <strong>あ</strong> hub to open the radial actions (stays open until you click <strong>あ</strong> again).</li>
+              <li>Click <strong>REC</strong> to open the floating <strong>Start Session Folder</strong> card — pick a recent folder chip or type a name, tap <strong>Start REC</strong>, then tap <strong>SCAN</strong> to see live kanji capture count increment!</li>
+              <li>Click <strong>PEEK</strong> and tap <strong class="jp">緊張</strong> in the dialogue box to test <strong>◀ / ▶</strong>, <strong>+ Anki</strong>, offline <strong>Breakdown</strong>, and BYOK <strong>✨ Explain</strong>.</li>
+              <li>Click <strong>Position: Free Float (Switch)</strong> above to verify left/right wall 4-satellite inward fanning.</li>
             </ol>
           </div>
         </aside>

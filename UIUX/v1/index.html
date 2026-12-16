@@ -129,9 +129,9 @@
             </tr>
             <tr>
               <td class="mono">SCR-02</td>
-              <td><strong>Library (Word List &amp; JLPT Chart)</strong><br><span style="color:var(--text-muted);font-size:12px">tabVocab</span></td>
-              <td>Collapses 4 filter rows into Search + Modal Bottom Sheet, hairline-divided rows with On/Kun readings, 5-col JLPT multi-select.</td>
-              <td>List/Chart toggle, Bottom Sheet, Multi-select</td>
+              <td><strong>Library (Word List · Folders · JLPT)</strong><br><span style="color:var(--text-muted);font-size:12px">tabVocab</span></td>
+              <td>3-mode switcher with highlighted sentence quotes, bordered SRS/+Anki pills, Session Folders (open, rename, quiz, delete), and 5-col JLPT chart.</td>
+              <td>List/Folders/Chart toggle, Rename, Bottom Sheet</td>
               <td><a href="screens/vocab.html" class="btn btn-primary btn-sm">Preview &rarr;</a></td>
             </tr>
             <tr>
@@ -150,9 +150,9 @@
             </tr>
             <tr>
               <td class="mono">SCR-05</td>
-              <td><strong>In-Game Bubble &amp; Peek Mode</strong><br><span style="color:var(--text-muted);font-size:12px">FloatingBubbleView + PeekPopupView</span></td>
-              <td>Freely-floating radial bubble + persistent bottom <code>SCAN</code> pill; Phase 3 Peek adds <code>+ Anki</code>, Offline <code>Breakdown</code>, and BYOK <code>✨ Explain</code>.</td>
-              <td>Radial expand, Peek Breakdown, + Anki toast</td>
+              <td><strong>In-Game Bubble, REC Folders &amp; Peek</strong><br><span style="color:var(--text-muted);font-size:12px">FloatingBubbleView + PeekPopupView</span></td>
+              <td>Freely-floating manual-toggle radial bubble + bottom <code>SCAN</code> pill + toggleable <code>REC</code> Session Folder capture popup + Phase 3 Peek drawers.</td>
+              <td>Radial toggle, REC Folder popup, Peek Breakdown</td>
               <td><a href="screens/overlay-bubble.html" class="btn btn-primary btn-sm">Simulate &rarr;</a></td>
             </tr>
           </tbody>
@@ -220,6 +220,21 @@
             </p>
             <div class="flex gap-2 wrap" style="margin-top:8px">
               <a href="screens/overlay-bubble.html" class="btn btn-secondary btn-sm">Try ✨ Explain in Peek &rarr;</a>
+            </div>
+          </div>
+          <div class="panel" style="padding:14px;background:var(--surface-elevated);grid-column:1 / -1">
+            <div class="flex justify-between items-center wrap gap-2">
+              <strong style="font-size:14px">Next Up · Session Kanji Folders (<code>REC</code> Bubble Pill · DB v7)</strong>
+              <span class="pill-badge" style="border-color:var(--semantic-danger);color:var(--semantic-danger)">Planned · Zero Extra OCR Cost</span>
+            </div>
+            <p style="font-size:12.5px;color:var(--text-secondary);margin-top:6px;line-height:1.5">
+              Toggleable <code>REC</code> satellite pill on the floating bubble opens a lightweight floating folder-name card (with 1-tap recent folder chips) and saves every kanji scanned during that session into a named folder — browseable, renameable, and directly quizzable inside <strong>Library → Folders</strong>.
+            </p>
+            <div class="flex gap-2 wrap" style="margin-top:8px">
+              <a href="screens/overlay-bubble.html" class="btn btn-primary btn-sm">Try REC Bubble &amp; Popup &rarr;</a>
+              <a href="screens/vocab.html" class="btn btn-secondary btn-sm">Preview Library Folders &rarr;</a>
+              <a href="screens/settings.html" class="btn btn-secondary btn-sm">Preview REC Toggle &rarr;</a>
+              <a href="screens/quiz.html" class="btn btn-secondary btn-sm">Folder Quiz Scope &rarr;</a>
             </div>
           </div>
         </div>

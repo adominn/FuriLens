@@ -2,6 +2,56 @@ package com.furigana.overlay
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.graphics.Color
+
+enum class OverlayTheme(
+    val key: String,
+    val label: String,
+    val textColor: Int,
+    val pillBgColor: Int,
+    val pillBorderColor: Int,
+    val previewAccentColor: Int,
+    val forceTransparentPill: Boolean = false
+) {
+    CYAN(
+        key = "cyan",
+        label = "Cyan Night",
+        textColor = Color.WHITE,
+        pillBgColor = Color.argb(185, 12, 17, 29),
+        pillBorderColor = Color.argb(95, 56, 189, 248),
+        previewAccentColor = Color.parseColor("#38BDF8")
+    ),
+    SAKURA(
+        key = "sakura",
+        label = "Sakura",
+        textColor = Color.parseColor("#FCE7F3"),
+        pillBgColor = Color.argb(200, 29, 16, 27),
+        pillBorderColor = Color.argb(135, 244, 114, 182),
+        previewAccentColor = Color.parseColor("#F472B6")
+    ),
+    AMBER(
+        key = "amber",
+        label = "Warm Amber",
+        textColor = Color.parseColor("#FEF3C7"),
+        pillBgColor = Color.argb(200, 28, 22, 12),
+        pillBorderColor = Color.argb(135, 251, 191, 36),
+        previewAccentColor = Color.parseColor("#FBBF24")
+    ),
+    WHITE(
+        key = "white",
+        label = "Clean White",
+        textColor = Color.WHITE,
+        pillBgColor = Color.TRANSPARENT,
+        pillBorderColor = Color.TRANSPARENT,
+        previewAccentColor = Color.parseColor("#F3F5F8"),
+        forceTransparentPill = true
+    );
+
+    companion object {
+        fun fromKey(key: String?): OverlayTheme =
+            values().firstOrNull { it.key == key } ?: CYAN
+    }
+}
 
 object OverlayPrefs {
     private const val PREF_NAME = "furilens_prefs"
@@ -42,6 +92,7 @@ object OverlayPrefs {
     private const val KEY_EN_USE_GEMINI = "en_use_gemini"
     private const val KEY_GEMINI_API_KEY = "gemini_api_key"
     private const val KEY_APP_THEME = "app_theme"
+    private const val KEY_OVERLAY_THEME = "overlay_theme"
 
     private fun prefs(context: Context): SharedPreferences =
         context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
@@ -328,5 +379,12 @@ object OverlayPrefs {
 
     fun setAppThemeMode(context: Context, mode: String) {
         prefs(context).edit().putString(KEY_APP_THEME, mode).apply()
+    }
+
+    fun getOverlayTheme(context: Context): OverlayTheme =
+        OverlayTheme.fromKey(prefs(context).getString(KEY_OVERLAY_THEME, OverlayTheme.CYAN.key))
+
+    fun setOverlayTheme(context: Context, theme: OverlayTheme) {
+        prefs(context).edit().putString(KEY_OVERLAY_THEME, theme.key).apply()
     }
 }

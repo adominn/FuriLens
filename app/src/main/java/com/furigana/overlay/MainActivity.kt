@@ -9,6 +9,7 @@ import android.content.pm.PackageManager
 import android.content.res.ColorStateList
 import android.content.res.Configuration
 import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.media.projection.MediaProjectionManager
 import android.net.Uri
 import android.os.Build
@@ -86,6 +87,10 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tvOverlayCardTitle: TextView
     private lateinit var tvOverlayCardSub: TextView
     private lateinit var btnToggleService: MaterialButton
+    private lateinit var cardSrsBanner: View
+    private lateinit var tvSrsBannerTitle: TextView
+    private lateinit var tvSrsBannerSub: TextView
+    private lateinit var btnSrsReviewNow: MaterialButton
     private lateinit var tvMasteryPct: TextView
     private lateinit var progressMastery: LinearProgressIndicator
     private lateinit var tvMasteryDetail: TextView
@@ -115,9 +120,14 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnEnableA11y: MaterialButton
     private lateinit var tvDictStatus: TextView
     private lateinit var chipGroupAppTheme: ChipGroup
+    private lateinit var chipGroupOverlayTheme: ChipGroup
+    private lateinit var btnManagePacksBackup: MaterialButton
     private lateinit var bubblePreview: BubblePreviewView
     private lateinit var tvPreviewRuby: TextView
     private var updatingThemeUi = false
+    private enum class SafJsonAction { EXPORT_BACKUP, RESTORE_BACKUP, EXPORT_PACK, IMPORT_PACK }
+    private var pendingSafAction: SafJsonAction? = null
+    private var pendingAnkiExportEntry: VocabEntry? = null
     private val stateSelectedTabKey = "state_selected_tab"
     private lateinit var tvFontSizeLabel: TextView
     private lateinit var sliderFontScale: Slider
@@ -232,6 +242,9 @@ class MainActivity : AppCompatActivity() {
     private lateinit var quizChoiceButtons: List<MaterialButton>
     private lateinit var containerQuizAnswerBar: View
     private lateinit var tvQuizFeedback: TextView
+    private lateinit var tvQuizContextSentence: TextView
+    private lateinit var tvQuizSrsUpdate: TextView
+    private lateinit var chipQuizFocusDue: Chip
     private lateinit var btnQuizMarkLearned: MaterialButton
     private lateinit var btnQuizNext: MaterialButton
 
@@ -284,6 +297,36 @@ class MainActivity : AppCompatActivity() {
         ActivityResultContracts.RequestPermission()
     ) {
         launchScreenCaptureConsent()
+    }
+
+    private val ankiPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { _ ->
+        val pending = pendingAnkiExportEntry
+        pendingAnkiExportEntry = null
+        if (pending != null) {
+            runAnkiExportNow(pending)
+        }
+    }
+
+    private val createJsonDocumentLauncher = registerForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        val action = pendingSafAction
+        pendingSafAction = null
+        if (uri != null && action != null) {
+            handleExportJsonUri(uri, action)
+        }
+    }
+
+    private val openJsonDocumentLauncher = registerForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        val action = pendingSafAction
+        pendingSafAction = null
+        if (uri != null && action != null) {
+            handleImportJsonUri(uri, action)
+        }
     }
 
     private val screenCaptureLauncher = registerForActivityResult(
@@ -386,6 +429,10 @@ class MainActivity : AppCompatActivity() {
         tvOverlayCardTitle = findViewById(R.id.tvOverlayCardTitle)
         tvOverlayCardSub = findViewById(R.id.tvOverlayCardSub)
         btnToggleService = findViewById(R.id.btnToggleService)
+        cardSrsBanner = findViewById(R.id.cardSrsBanner)
+        tvSrsBannerTitle = findViewById(R.id.tvSrsBannerTitle)
+        tvSrsBannerSub = findViewById(R.id.tvSrsBannerSub)
+        btnSrsReviewNow = findViewById(R.id.btnSrsReviewNow)
         tvMasteryPct = findViewById(R.id.tvMasteryPct)
         progressMastery = findViewById(R.id.progressMastery)
         tvMasteryDetail = findViewById(R.id.tvMasteryDetail)
@@ -410,6 +457,8 @@ class MainActivity : AppCompatActivity() {
         btnEnableA11y = findViewById(R.id.btnEnableA11y)
         tvDictStatus = findViewById(R.id.tvDictStatus)
         chipGroupAppTheme = findViewById(R.id.chipGroupAppTheme)
+        chipGroupOverlayTheme = findViewById(R.id.chipGroupOverlayTheme)
+        btnManagePacksBackup = findViewById(R.id.btnManagePacksBackup)
         bubblePreview = findViewById(R.id.bubblePreview)
         tvPreviewRuby = findViewById(R.id.tvPreviewRuby)
         tvFontSizeLabel = findViewById(R.id.tvFontSizeLabel)
@@ -489,6 +538,7 @@ class MainActivity : AppCompatActivity() {
         containerQuizCustomize = findViewById(R.id.containerQuizCustomize)
         chipGroupQuizStatus = findViewById(R.id.chipGroupQuizStatus)
         chipGroupQuizFocus = findViewById(R.id.chipGroupQuizFocus)
+        chipQuizFocusDue = findViewById(R.id.chipQuizFocusDue)
         tvQuizFocusDesc = findViewById(R.id.tvQuizFocusDesc)
         chipGroupQuizJlpt = findViewById(R.id.chipGroupQuizJlpt)
         chipJlptAll = findViewById(R.id.chipJlptAll)
@@ -525,6 +575,8 @@ class MainActivity : AppCompatActivity() {
         )
         containerQuizAnswerBar = findViewById(R.id.containerQuizAnswerBar)
         tvQuizFeedback = findViewById(R.id.tvQuizFeedback)
+        tvQuizContextSentence = findViewById(R.id.tvQuizContextSentence)
+        tvQuizSrsUpdate = findViewById(R.id.tvQuizSrsUpdate)
         btnQuizMarkLearned = findViewById(R.id.btnQuizMarkLearned)
         btnQuizNext = findViewById(R.id.btnQuizNext)
 
@@ -718,6 +770,20 @@ class MainActivity : AppCompatActivity() {
             bottomNav.selectedItemId = R.id.nav_vocab
         }
 
+        btnSrsReviewNow.setOnClickListener {
+            quizStatusFilter = QuizStatusFilter.LEARNING
+            quizFocus = QuizFocus.DUE_REVIEWS
+            OverlayPrefs.setQuizStatusFilter(this, quizStatusFilter)
+            OverlayPrefs.setQuizFocus(this, quizFocus)
+            restoreSavedQuizSetupUi()
+            bottomNav.selectedItemId = R.id.nav_quiz
+            startNewQuizSession()
+        }
+
+        btnManagePacksBackup.setOnClickListener {
+            showPacksAndBackupSheet()
+        }
+
         btnToggleService.setOnClickListener {
             if (OverlayService.isHealthy()) {
                 val stopIntent = Intent(this, OverlayService::class.java).apply {
@@ -730,12 +796,34 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        // Font scale slider + live preview
+        // Font scale slider + Overlay Furigana theme + live preview
         val savedPct = ((OverlayPrefs.getFontScale(this) * 100f) / 10f).roundToInt() * 10
         val clampedPct = savedPct.coerceIn(70, 150)
         sliderFontScale.value = clampedPct.toFloat()
         tvFontSizeLabel.text = "Furigana size: $clampedPct%"
+
+        val savedOverlayTheme = OverlayPrefs.getOverlayTheme(this)
+        chipGroupOverlayTheme.check(
+            when (savedOverlayTheme) {
+                OverlayTheme.SAKURA -> R.id.chipOverlayThemeSakura
+                OverlayTheme.AMBER -> R.id.chipOverlayThemeAmber
+                OverlayTheme.WHITE -> R.id.chipOverlayThemeWhite
+                OverlayTheme.CYAN -> R.id.chipOverlayThemeCyan
+            }
+        )
         updatePreviewRuby(clampedPct / 100f, OverlayPrefs.isPillBackgroundEnabled(this))
+
+        chipGroupOverlayTheme.setOnCheckedStateChangeListener { _, checkedIds ->
+            val theme = when (checkedIds.firstOrNull()) {
+                R.id.chipOverlayThemeSakura -> OverlayTheme.SAKURA
+                R.id.chipOverlayThemeAmber -> OverlayTheme.AMBER
+                R.id.chipOverlayThemeWhite -> OverlayTheme.WHITE
+                else -> OverlayTheme.CYAN
+            }
+            OverlayPrefs.setOverlayTheme(this, theme)
+            updatePreviewRuby(sliderFontScale.value / 100f, switchPillBg.isChecked)
+            notifyServiceRefreshSettings()
+        }
 
         sliderFontScale.addOnChangeListener { _, value, _ ->
             val pct = value.roundToInt()
@@ -1292,13 +1380,22 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun updatePreviewRuby(scale: Float, pillEnabled: Boolean) {
+        val theme = OverlayPrefs.getOverlayTheme(this)
+        val density = resources.displayMetrics.density
         tvPreviewRuby.textSize = (11.5f * scale).coerceIn(8.5f, 18f)
-        if (pillEnabled) {
-            tvPreviewRuby.setBackgroundResource(R.drawable.bg_reading_chip)
-            tvPreviewRuby.setTextColor(ContextCompat.getColor(this, R.color.text_primary))
+        if (pillEnabled && !theme.forceTransparentPill) {
+            tvPreviewRuby.background = GradientDrawable().apply {
+                cornerRadius = 6f * density
+                setColor(theme.pillBgColor)
+                setStroke((1f * density).toInt(), theme.pillBorderColor)
+            }
+            tvPreviewRuby.setTextColor(theme.textColor)
         } else {
             tvPreviewRuby.setBackgroundColor(Color.TRANSPARENT)
-            tvPreviewRuby.setTextColor(ContextCompat.getColor(this, R.color.accent_cyan))
+            tvPreviewRuby.setTextColor(
+                if (theme == OverlayTheme.WHITE) ContextCompat.getColor(this, R.color.text_primary)
+                else theme.previewAccentColor
+            )
         }
     }
 
@@ -1336,6 +1433,24 @@ class MainActivity : AppCompatActivity() {
                 tvStatUniqueKanjiSub.text = "${summary.uniqueKanjiSeenToday} seen today · +${summary.newUniqueKanjiToday} new"
                 tvStatSeenToday.text = summary.seenToday.toString()
                 tvStatEncounters.text = summary.totalEncounters.toString()
+
+                when {
+                    summary.srsDueCount > 0 -> {
+                        cardSrsBanner.visibility = View.VISIBLE
+                        val estMin = SrsScheduler.estimateMinutes(summary.srsDueCount)
+                        tvSrsBannerTitle.text = "${summary.srsDueCount} SRS Reviews Due"
+                        tvSrsBannerSub.text = "Spaced intervals keep kanji fresh · Est. $estMin min"
+                    }
+                    summary.learningWords > 0 -> {
+                        cardSrsBanner.visibility = View.VISIBLE
+                        val ready = minOf(summary.learningWords, 10)
+                        tvSrsBannerTitle.text = "Start SRS Review"
+                        tvSrsBannerSub.text = "$ready high-frequency words ready · Est. 1 min"
+                    }
+                    else -> {
+                        cardSrsBanner.visibility = View.GONE
+                    }
+                }
 
                 applyActivityChart()
                 renderFocusWords(summary.focusWords)
@@ -1461,6 +1576,9 @@ class MainActivity : AppCompatActivity() {
                     }
                     .setNegativeButton("Cancel", null)
                     .show()
+            },
+            onExportAnki = { entry ->
+                exportVocabEntryToAnki(entry)
             }
         )
 
@@ -1739,6 +1857,7 @@ class MainActivity : AppCompatActivity() {
             })
         }
 
+        addToolButton("Reading Packs & Full JSON Backup") { showPacksAndBackupSheet() }
         addToolButton("Export Word List to CSV") { exportVocabToCsv() }
         addToolButton("+ Add Custom Name / Kanji Reading") {
             showAddOrEditCustomReadingDialog(initialWord = "", initialReading = "")
@@ -1782,6 +1901,188 @@ class MainActivity : AppCompatActivity() {
         dialog.show()
     }
 
+    private fun exportVocabEntryToAnki(entry: VocabEntry) {
+        if (AnkiDroidExporter.isAnkiDroidInstalled(this) && !AnkiDroidExporter.hasAnkiPermission(this)) {
+            pendingAnkiExportEntry = entry
+            ankiPermissionLauncher.launch(AnkiDroidExporter.ANKI_PERMISSION)
+            return
+        }
+        runAnkiExportNow(entry)
+    }
+
+    private fun runAnkiExportNow(entry: VocabEntry) {
+        uiScope.launch(Dispatchers.IO) {
+            val jlpt = OfflineDictionary.lookupJlptLevel(entry.word)
+            val result = AnkiDroidExporter.exportCard(
+                context = this@MainActivity,
+                word = entry.word,
+                reading = entry.reading,
+                english = entry.english,
+                exampleSentence = entry.exampleSentence,
+                jlptLevel = jlpt
+            )
+            withContext(Dispatchers.Main) {
+                val msg = when (result) {
+                    is AnkiExportResult.ExportedToAnki -> "Added 「${entry.word}」 to AnkiDroid (${result.deckName})"
+                    is AnkiExportResult.CopiedTsvFallback -> result.message
+                }
+                Toast.makeText(this@MainActivity, msg, Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    private fun showPacksAndBackupSheet() {
+        val dialog = BottomSheetDialog(this)
+        val density = resources.displayMetrics.density
+        val pad = (18 * density).toInt()
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(pad, (14 * density).toInt(), pad, (22 * density).toInt())
+            setBackgroundColor(ContextCompat.getColor(this@MainActivity, R.color.surface_card))
+        }
+
+        root.addView(TextView(this).apply {
+            text = "Reading Packs & JSON Backup"
+            textSize = 17f
+            setTypeface(null, android.graphics.Typeface.BOLD)
+            setTextColor(ContextCompat.getColor(this@MainActivity, R.color.text_primary))
+        })
+        root.addView(TextView(this).apply {
+            text = "Import game name packs or back up your entire vocab, SRS schedule, and history."
+            textSize = 12.5f
+            setTextColor(ContextCompat.getColor(this@MainActivity, R.color.text_secondary))
+            setPadding(0, (4 * density).toInt(), 0, (12 * density).toInt())
+        })
+
+        fun addSheetBtn(label: String, isPrimary: Boolean = false, onClick: () -> Unit) {
+            val style = if (isPrimary) com.google.android.material.R.attr.materialButtonStyle
+            else com.google.android.material.R.attr.materialButtonOutlinedStyle
+            root.addView(MaterialButton(this, null, style).apply {
+                text = label
+                textSize = 13.5f
+                if (!isPrimary) {
+                    setTextColor(ContextCompat.getColor(this@MainActivity, R.color.text_primary))
+                    strokeColor = ColorStateList.valueOf(ContextCompat.getColor(this@MainActivity, R.color.surface_stroke))
+                }
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    (46 * density).toInt()
+                ).apply { topMargin = (8 * density).toInt() }
+                setOnClickListener {
+                    dialog.dismiss()
+                    onClick()
+                }
+            })
+        }
+
+        val pack = ReadingPackManager.BUILT_IN_GAKUMAS_PACK
+        addSheetBtn("Install ${pack.name} (${pack.entries.size} terms)", isPrimary = true) {
+            uiScope.launch(Dispatchers.IO) {
+                val count = VocabDatabase.getInstance(this@MainActivity).saveCustomReadingsBatch(pack.entries)
+                withContext(Dispatchers.Main) {
+                    reloadVocabList()
+                    Toast.makeText(
+                        this@MainActivity,
+                        "Installed $count Gakumas readings!",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+            }
+        }
+        addSheetBtn("Import Community Reading Pack (.json)") {
+            pendingSafAction = SafJsonAction.IMPORT_PACK
+            openJsonDocumentLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+        }
+        addSheetBtn("Export My Custom Readings Pack (.json)") {
+            val stamp = SimpleDateFormat("yyyyMMdd", Locale.US).format(Date())
+            pendingSafAction = SafJsonAction.EXPORT_PACK
+            createJsonDocumentLauncher.launch("FuriLens_ReadingPack_$stamp.json")
+        }
+        addSheetBtn("Export Full JSON Backup (Vocab + SRS + History)") {
+            val stamp = SimpleDateFormat("yyyyMMdd_HHmm", Locale.US).format(Date())
+            pendingSafAction = SafJsonAction.EXPORT_BACKUP
+            createJsonDocumentLauncher.launch("FuriLens_Backup_$stamp.json")
+        }
+        addSheetBtn("Restore Full JSON Backup (.json)") {
+            pendingSafAction = SafJsonAction.RESTORE_BACKUP
+            openJsonDocumentLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+        }
+
+        dialog.setContentView(root)
+        dialog.show()
+    }
+
+    private fun handleExportJsonUri(uri: Uri, action: SafJsonAction) {
+        uiScope.launch(Dispatchers.IO) {
+            try {
+                val db = VocabDatabase.getInstance(this@MainActivity)
+                val (payload, summaryMsg) = when (action) {
+                    SafJsonAction.EXPORT_BACKUP -> {
+                        val snap = db.exportBackupSnapshot()
+                        BackupManager.serialize(snap) to
+                            "Backed up ${snap.vocab.size} words & ${snap.customReadings.size} custom readings"
+                    }
+                    SafJsonAction.EXPORT_PACK -> {
+                        val custom = db.getAllCustomReadings()
+                        val pack = ReadingPack(
+                            name = "My FuriLens Reading Pack",
+                            game = "Custom",
+                            entries = custom
+                        )
+                        ReadingPackManager.serializePack(pack) to
+                            "Exported ${custom.size} custom readings"
+                    }
+                    else -> return@launch
+                }
+                contentResolver.openOutputStream(uri)?.use { os ->
+                    os.write(payload.toByteArray(Charsets.UTF_8))
+                } ?: throw IllegalStateException("Could not write file")
+                withContext(Dispatchers.Main) {
+                    Toast.makeText(this@MainActivity, summaryMsg, Toast.LENGTH_LONG).show()
+                }
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) {
+                    Toast.makeText(this@MainActivity, "Export failed: ${e.message}", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+    }
+
+    private fun handleImportJsonUri(uri: Uri, action: SafJsonAction) {
+        uiScope.launch(Dispatchers.IO) {
+            try {
+                val text = contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+                    ?: throw IllegalStateException("Could not read file")
+                val db = VocabDatabase.getInstance(this@MainActivity)
+                val msg = when (action) {
+                    SafJsonAction.RESTORE_BACKUP -> {
+                        val snap = BackupManager.deserialize(text)
+                            ?: throw IllegalArgumentException("Not a valid FuriLens backup JSON")
+                        val stats = db.restoreBackupSnapshot(snap)
+                        "Restored ${stats.vocabRestored} words, ${stats.customReadingsRestored} readings, ${stats.historyRestored} quiz runs"
+                    }
+                    SafJsonAction.IMPORT_PACK -> {
+                        val pack = ReadingPackManager.parsePack(text)
+                            ?: throw IllegalArgumentException("Not a valid Reading Pack JSON")
+                        val count = db.saveCustomReadingsBatch(pack.entries)
+                        "Imported ${pack.name}: $count reading(s)"
+                    }
+                    else -> return@launch
+                }
+                withContext(Dispatchers.Main) {
+                    reloadDashboard()
+                    reloadVocabList()
+                    refreshQuizAvailableCount()
+                    Toast.makeText(this@MainActivity, msg, Toast.LENGTH_LONG).show()
+                }
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) {
+                    Toast.makeText(this@MainActivity, "Import failed: ${e.message}", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+    }
+
     private fun refreshGeminiKeyUi() {
         val key = OverlayPrefs.getGeminiApiKey(this)
         if (key.isBlank()) {
@@ -1804,7 +2105,7 @@ class MainActivity : AppCompatActivity() {
             setPadding(pad, (8 * density).toInt(), pad, 0)
         }
         val input = EditText(this).apply {
-            hint = "AIza..."
+            hint = "AQ.... or AIza..."
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
             setText(OverlayPrefs.getGeminiApiKey(this@MainActivity))
             setSelection(text.length)
@@ -1813,7 +2114,7 @@ class MainActivity : AppCompatActivity() {
 
         AlertDialog.Builder(this)
             .setTitle("Gemini API Key (Optional BYOK)")
-            .setMessage("Used only for Full-English Cover batch translations when enabled. Stays stored locally on your device; falls back to offline ML Kit if unavailable.")
+            .setMessage("Powers Full-English Cover localization and Peek ✨ Explain using gemini-3.5-flash-lite. Stored locally on your device only.")
             .setView(container)
             .setPositiveButton("Save") { _, _ ->
                 val entered = input.text?.toString()?.trim().orEmpty()
@@ -1903,10 +2204,19 @@ class MainActivity : AppCompatActivity() {
                 else -> baseEntries.filter { OfflineDictionary.lookupJlptLevel(it.word) == jlptFilter }
             }
             val altReadingsMap = HashMap<String, String>(entries.size)
+            val examplesMap = HashMap<String, ExampleSentenceInfo>(entries.size)
             for (e in entries) {
                 val line = OfflineDictionary.formatOtherReadingsLine(e.word, e.reading, maxKun = 6)
                 if (line.isNotEmpty()) {
                     altReadingsMap[e.word] = line
+                }
+                val ex = ExampleSentenceProvider.resolveForVocab(
+                    word = e.word,
+                    minedSentence = e.exampleSentence,
+                    compoundFallback = { w -> OfflineDictionary.findPrefixCompounds(w, limit = 2) }
+                )
+                if (ex != null) {
+                    examplesMap[e.word] = ex
                 }
             }
             val stats = db.getStats()
@@ -1917,7 +2227,7 @@ class MainActivity : AppCompatActivity() {
                 } else {
                     baseSummary
                 }
-                vocabAdapter.submitList(entries, altReadingsMap)
+                vocabAdapter.submitList(entries, altReadingsMap, examplesMap)
                 if (entries.isEmpty()) {
                     tvVocabEmpty.visibility = View.VISIBLE
                     tvVocabEmpty.text = if (stats.total == 0) {
@@ -2217,6 +2527,7 @@ class MainActivity : AppCompatActivity() {
 
         chipGroupQuizFocus.setOnCheckedStateChangeListener { _, checkedIds ->
             quizFocus = when (checkedIds.firstOrNull()) {
+                R.id.chipQuizFocusDue -> QuizFocus.DUE_REVIEWS
                 R.id.chipQuizFocusRecent -> QuizFocus.RECENT
                 R.id.chipQuizFocusMostSeen -> QuizFocus.MOST_SEEN
                 R.id.chipQuizFocusMissed -> QuizFocus.MISSED
@@ -2445,6 +2756,7 @@ class MainActivity : AppCompatActivity() {
 
         chipGroupQuizFocus.check(
             when (quizFocus) {
+                QuizFocus.DUE_REVIEWS -> R.id.chipQuizFocusDue
                 QuizFocus.RECENT -> R.id.chipQuizFocusRecent
                 QuizFocus.MOST_SEEN -> R.id.chipQuizFocusMostSeen
                 QuizFocus.MISSED -> R.id.chipQuizFocusMissed
@@ -2516,6 +2828,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun updateQuizFocusDescription() {
         tvQuizFocusDesc.text = when (quizFocus) {
+            QuizFocus.DUE_REVIEWS -> "Spaced repetition: reviews overdue SRS cards first (4h → 1d → 3d → 7d → 14d → 30d)"
             QuizFocus.BALANCED -> "Smart weighted mix favoring kanji you encounter often"
             QuizFocus.RECENT -> "Prioritizes kanji most recently seen in-game"
             QuizFocus.MOST_SEEN -> "Prioritizes highest encounter count kanji first"
@@ -2551,6 +2864,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun quizFocusDisplayName(focus: QuizFocus): String = when (focus) {
+        QuizFocus.DUE_REVIEWS -> "Due Reviews"
         QuizFocus.BALANCED -> "Balanced"
         QuizFocus.RECENT -> "Recent"
         QuizFocus.MOST_SEEN -> "Most Seen"
@@ -2584,6 +2898,8 @@ class MainActivity : AppCompatActivity() {
             OfflineDictionary.ensureLoaded(this@MainActivity)
             val allEntries = VocabDatabase.getInstance(this@MainActivity)
                 .queryEntries(query = "", filter = VocabFilter.ALL, sort = VocabSort.MOST_SEEN)
+            val nowMs = System.currentTimeMillis()
+            val scheduledDueCount = allEntries.count { SrsScheduler.isScheduledDue(it, nowMs) }
             val eligibleCount = KanjiQuizEngine.filterEligibleEntries(
                 allEntries = allEntries,
                 statusFilter = status,
@@ -2591,10 +2907,12 @@ class MainActivity : AppCompatActivity() {
                 mode = mode,
                 jlptFilter = jlpt,
                 jlptLookup = { OfflineDictionary.lookupJlptLevel(it) },
-                excludeAnsweredRight = skipCorrect
+                excludeAnsweredRight = skipCorrect,
+                nowMs = nowMs
             ).size
 
             withContext(Dispatchers.Main) {
+                chipQuizFocusDue.text = if (scheduledDueCount > 0) "Due Reviews ($scheduledDueCount)" else "Due Reviews"
                 val styleText = if (playStyle == QuizPlayStyle.TIME_ATTACK) {
                     "${timeLimitSec}s Time Attack"
                 } else {
@@ -2761,6 +3079,8 @@ class MainActivity : AppCompatActivity() {
         tvQuizHint.visibility = View.GONE
         btnQuizHint.visibility = if (q.hintText.isNotBlank()) View.VISIBLE else View.INVISIBLE
         containerQuizAnswerBar.visibility = View.GONE
+        tvQuizContextSentence.visibility = View.GONE
+        tvQuizSrsUpdate.visibility = View.GONE
         btnQuizMarkLearned.visibility = if (quizPlayStyle == QuizPlayStyle.TIME_ATTACK) View.GONE else View.VISIBLE
         btnQuizNext.visibility = if (quizPlayStyle == QuizPlayStyle.TIME_ATTACK) View.GONE else View.VISIBLE
         btnQuizMarkLearned.text = if (q.entry.mastered) "✓ Learned" else "Mark Learned ✓"
@@ -2843,13 +3163,33 @@ class MainActivity : AppCompatActivity() {
             tvQuizFeedback.setTextColor(rose)
         }
 
+        val resolvedContext = ExampleSentenceProvider.resolveForVocab(
+            word = q.entry.word,
+            minedSentence = q.entry.exampleSentence
+        )
+        if (resolvedContext != null) {
+            tvQuizContextSentence.visibility = View.VISIBLE
+            tvQuizContextSentence.text = if (resolvedContext.english.isNotBlank()) {
+                "「${resolvedContext.japanese}」 — ${resolvedContext.english}"
+            } else {
+                "「${resolvedContext.japanese}」"
+            }
+        } else {
+            tvQuizContextSentence.visibility = View.GONE
+        }
+
         val threshold = OverlayPrefs.getEffectiveQuizGraduateThreshold(this)
         val entrySnap = q.entry
         uiScope.launch(Dispatchers.IO) {
-            val newStreak = VocabDatabase.getInstance(this@MainActivity)
-                .recordQuizAnswer(entrySnap.word, isCorrect)
-            if (isCorrect && !entrySnap.mastered && threshold > 0 && newStreak >= threshold) {
-                withContext(Dispatchers.Main) {
+            val (newStreak, srsUpdate) = VocabDatabase.getInstance(this@MainActivity)
+                .recordQuizAnswerWithSrs(entrySnap.word, isCorrect)
+            withContext(Dispatchers.Main) {
+                if (quizQuestions.getOrNull(quizIndex)?.entry?.word == entrySnap.word) {
+                    tvQuizSrsUpdate.visibility = View.VISIBLE
+                    tvQuizSrsUpdate.text =
+                        "SRS Stage ${srsUpdate.oldStage} → ${srsUpdate.newStage} · Next review in ${srsUpdate.intervalLabel}"
+                }
+                if (isCorrect && !entrySnap.mastered && threshold > 0 && newStreak >= threshold) {
                     if (!VocabDatabase.isWordMasteredCached(entrySnap.word)) {
                         quizGraduationCandidates[entrySnap.word] =
                             entrySnap.copy(quizCorrectStreak = newStreak)

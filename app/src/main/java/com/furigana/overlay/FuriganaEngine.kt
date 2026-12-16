@@ -46,6 +46,12 @@ object FuriganaEngine {
         }
     }
 
+    internal fun tokenizeSentence(sentence: String): List<com.atilika.kuromoji.ipadic.Token> {
+        val clean = sentence.trim()
+        if (clean.isEmpty()) return emptyList()
+        return getTokenizer().tokenize(clean)
+    }
+
     private fun getRecognizer(): TextRecognizer {
         recognizerInstance?.let { return it }
         synchronized(tokenizerLock) {
@@ -420,11 +426,12 @@ object FuriganaEngine {
             customReadingLookup = { VocabDatabase.getCachedCustomReading(it) }
         )
 
+        val minedSentence = joined.trim().take(80)
         for (tok in mergedTokens) {
             val spans = FuriganaAligner.alignToken(tok.surface, tok.reading)
             if (spans.isNotEmpty()) {
                 if (!outWords.containsKey(tok.baseForm)) {
-                    outWords[tok.baseForm] = DetectedWord(tok.baseForm, tok.surface, tok.reading)
+                    outWords[tok.baseForm] = DetectedWord(tok.baseForm, tok.surface, tok.reading, minedSentence)
                 }
             }
 
@@ -451,7 +458,8 @@ object FuriganaEngine {
                         clearanceBelow = clearanceBelow,
                         lineId = lineId,
                         baseWord = tok.baseForm,
-                        fullReading = tok.reading
+                        fullReading = tok.reading,
+                        sourceSentence = minedSentence
                     )
                 )
             }

@@ -35,6 +35,7 @@ class FuriganaOverlayView(context: Context) : View(context) {
     private var translatedBlocks: List<TranslatedBlock> = emptyList()
     private var fontScale: Float = OverlayPrefs.getFontScale(context)
     private var usePillBackdrop: Boolean = OverlayPrefs.isPillBackgroundEnabled(context)
+    private var overlayTheme: OverlayTheme = OverlayPrefs.getOverlayTheme(context)
     private var inspectMode: Boolean = false
     private var focusZoneEnabled: Boolean = OverlayPrefs.isFocusZoneEnabled(context)
     private var focusZoneFractions: FloatArray = OverlayPrefs.getFocusZoneFractions(context)
@@ -153,6 +154,18 @@ class FuriganaOverlayView(context: Context) : View(context) {
         color = Color.WHITE
         typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
     }
+    private val enReadingTypeface: Typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+    private val enHudTypeface: Typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+
+    init {
+        applyOverlayThemePaints()
+    }
+
+    private fun applyOverlayThemePaints() {
+        textPaint.color = overlayTheme.textColor
+        pillPaint.color = overlayTheme.pillBgColor
+        pillBorderPaint.color = overlayTheme.pillBorderColor
+    }
 
     private val placedPills = mutableListOf<RectF>()
     private val peekTargetBoxes = mutableListOf<Pair<FuriganaItem, RectF>>()
@@ -175,6 +188,8 @@ class FuriganaOverlayView(context: Context) : View(context) {
     fun updateSettings() {
         fontScale = OverlayPrefs.getFontScale(context)
         usePillBackdrop = OverlayPrefs.isPillBackgroundEnabled(context)
+        overlayTheme = OverlayPrefs.getOverlayTheme(context)
+        applyOverlayThemePaints()
         focusZoneEnabled = OverlayPrefs.isFocusZoneEnabled(context)
         focusZoneFractions = OverlayPrefs.getFocusZoneFractions(context)
         invalidate()
@@ -329,7 +344,7 @@ class FuriganaOverlayView(context: Context) : View(context) {
         var finalTextSize = desiredSize
         var padV = normalPadV
         var gapPx = normalGapPx
-        var drawPill = usePillBackdrop
+        var drawPill = usePillBackdrop && !overlayTheme.forceTransparentPill
         var isSlimGapMode = false
 
         if (availAbove >= fullNeeded) {
@@ -487,7 +502,7 @@ class FuriganaOverlayView(context: Context) : View(context) {
             }
             peekTargetBoxes.add(item to hitRect)
         }
-        if (usePillBackdrop) {
+        if (usePillBackdrop && !overlayTheme.forceTransparentPill) {
             canvas.drawRoundRect(rect, pillCornerRadius, pillCornerRadius, pillPaint)
             canvas.drawRoundRect(
                 rect, pillCornerRadius, pillCornerRadius,
@@ -510,47 +525,64 @@ class FuriganaOverlayView(context: Context) : View(context) {
         val n = translatedBlocks.size
         if (n == 0) return
 
-        val rowGutter = 4.0f * density
-        val radius = 6.0f * density
         val margin = 4.0f * density
-        val colLeftTol = 18f * density
+        val plans = EnglishOverlayLayout.planBlocks(
+            blocks = translatedBlocks.map { b ->
+                EnglishOverlayLayout.BlockSpec(
+                    left = b.bounds.left,
+                    top = b.bounds.top,
+                    right = b.bounds.right,
+                    bottom = b.bounds.bottom,
+                    sourceLineHeightPx = b.sourceLineHeightPx
+                )
+            },
+            viewW = viewW,
+            viewH = viewH,
+            density = density
+        )
 
-        // Step A: Group left-aligned multi-line blocks (e.g. lyrics or dialogue lists)
-        // so all lines in the column share one uniform font size and flush left edge.
-        val blockColumnMedianH = FloatArray(n) { -1f }
-        val isLeftColumnBlock = BooleanArray(n) { false }
-        val assigned = BooleanArray(n)
-
+        // Precompute ONE unified font size per left-aligned reading column so adjacent lines
+        // in lyrics or dialogue lists never jump between big and small text sizes.
+        val columnUnifiedSize = HashMap<Int, Float>()
+        val columnMembers = HashMap<Int, MutableList<Int>>()
         for (i in 0 until n) {
-            if (assigned[i]) continue
-            val bi = translatedBlocks[i]
-            val hi = if (bi.sourceLineHeightPx > 0f) bi.sourceLineHeightPx else bi.bounds.height()
-            val members = mutableListOf(i)
-            for (j in i + 1 until n) {
-                if (assigned[j]) continue
-                val bj = translatedBlocks[j]
-                val hj = if (bj.sourceLineHeightPx > 0f) bj.sourceLineHeightPx else bj.bounds.height()
-                val sameLeft = kotlin.math.abs(bj.bounds.left - bi.bounds.left) <= colLeftTol
-                val ratioH = min(hi, hj) / max(hi, hj).coerceAtLeast(1f)
-                if (sameLeft && ratioH >= 0.65f) {
-                    members.add(j)
+            val p = plans[i]
+            if (p.isLeftColumn && p.columnId >= 0) {
+                columnMembers.getOrPut(p.columnId) { mutableListOf() }.add(i)
+            }
+        }
+        val stepPx = spToPx(0.75f)
+        for ((cid, idxs) in columnMembers) {
+            val firstPlan = plans[idxs[0]]
+            val padH = max(6.0f * density, firstPlan.columnMedianLineHPx * 0.16f)
+            val padV = max(3.5f * density, firstPlan.columnMedianLineHPx * 0.12f)
+            val targetSize = (firstPlan.columnMedianLineHPx * 0.78f * fontScale)
+                .safeCoerceIn(spToPx(11.0f), spToPx(23.0f))
+            val minColSize = max(spToPx(10.0f), targetSize * 0.78f)
+            var sharedSize = targetSize
+
+            for (idx in idxs) {
+                val block = translatedBlocks[idx]
+                val text = block.translatedText.trim()
+                if (text.isEmpty()) continue
+                val p = plans[idx]
+                val orig = block.bounds
+                val anchorLeft = (p.sharedLeftPx - padH * 0.5f)
+                    .coerceIn(p.rowLeftLimitPx, max(p.rowLeftLimitPx, viewW - margin - 40f * density))
+                val availW = (min(p.rowRightLimitPx, viewW - margin) - anchorLeft)
+                    .coerceAtLeast(orig.width() + padH * 2f)
+                val innerW = (availW - padH * 2f).toInt().coerceAtLeast(24)
+                val availGapH = (p.nextLineTopBelowPx - orig.top - 2f * density)
+                    .coerceAtLeast(orig.height() * 1.15f)
+                val maxLineH = min(availGapH, max(orig.height() * 1.65f, sharedSize * 2.45f))
+
+                var layout = buildStaticLayout(text, innerW, sharedSize, Layout.Alignment.ALIGN_NORMAL, isReadingBlock = true)
+                while (layout.height + padV * 2f > maxLineH && sharedSize > minColSize) {
+                    sharedSize = max(minColSize, sharedSize - stepPx)
+                    layout = buildStaticLayout(text, innerW, sharedSize, Layout.Alignment.ALIGN_NORMAL, isReadingBlock = true)
                 }
             }
-            val isSingleWideLeftLine = members.size == 1 &&
-                bi.bounds.width() >= viewW * 0.38f &&
-                bi.bounds.left <= viewW * 0.22f
-            if (members.size >= 2 || isSingleWideLeftLine) {
-                val heights = members.map { idx ->
-                    val b = translatedBlocks[idx]
-                    if (b.sourceLineHeightPx > 0f) b.sourceLineHeightPx else b.bounds.height()
-                }.sorted()
-                val medianH = heights[heights.size / 2]
-                for (mIdx in members) {
-                    assigned[mIdx] = true
-                    isLeftColumnBlock[mIdx] = true
-                    blockColumnMedianH[mIdx] = medianH
-                }
-            }
+            columnUnifiedSize[cid] = sharedSize
         }
 
         for (i in 0 until n) {
@@ -559,44 +591,31 @@ class FuriganaOverlayView(context: Context) : View(context) {
             if (text.isEmpty()) continue
 
             val orig = block.bounds
-            val inLeftCol = isLeftColumnBlock[i]
+            val plan = plans[i]
+            val rowLeftLimit = plan.rowLeftLimitPx
+            val rowRightLimit = plan.rowRightLimitPx
             val srcLineH = if (block.sourceLineHeightPx > 0f) block.sourceLineHeightPx else orig.height()
 
-            // Respect adjacent same-row siblings so horizontal buttons never collide or stack awkwardly
-            var rowLeftLimit = margin
-            var rowRightLimit = viewW - margin
-            for (j in 0 until n) {
-                if (i == j) continue
-                val other = translatedBlocks[j].bounds
-                val rowTol = max(orig.height(), other.height()) * 0.65f
-                if (kotlin.math.abs(other.centerY() - orig.centerY()) < rowTol) {
-                    if (other.centerX() < orig.centerX()) {
-                        rowLeftLimit = max(rowLeftLimit, other.right + rowGutter)
-                    } else if (other.centerX() > orig.centerX()) {
-                        rowRightLimit = min(rowRightLimit, other.left - rowGutter)
-                    }
-                }
-            }
-
-            if (inLeftCol) {
-                val padH = max(6.0f * density, blockColumnMedianH[i] * 0.16f)
-                val padV = max(3.5f * density, blockColumnMedianH[i] * 0.12f)
-                val anchorLeft = (orig.left - padH * 0.5f).coerceIn(rowLeftLimit, max(rowLeftLimit, viewW - margin - 40f * density))
+            if (plan.isLeftColumn) {
+                val padH = max(6.0f * density, plan.columnMedianLineHPx * 0.16f)
+                val padV = max(3.5f * density, plan.columnMedianLineHPx * 0.12f)
+                val anchorLeft = (plan.sharedLeftPx - padH * 0.5f)
+                    .coerceIn(rowLeftLimit, max(rowLeftLimit, viewW - margin - 40f * density))
                 val availW = (min(rowRightLimit, viewW - margin) - anchorLeft)
                     .coerceAtLeast(orig.width() + padH * 2f)
                 val innerW = (availW - padH * 2f).toInt().coerceAtLeast(24)
 
-                val colTargetSize = (blockColumnMedianH[i] * 0.80f * fontScale)
-                    .safeCoerceIn(spToPx(11.0f), spToPx(24.0f))
-                val minColSize = max(spToPx(9.5f), colTargetSize * 0.72f)
-                val stepPx = spToPx(0.75f)
-                var chosenSize = colTargetSize
-                var layout = buildStaticLayout(text, innerW, chosenSize, Layout.Alignment.ALIGN_NORMAL)
-                val maxComfortableH = max(orig.height() * 1.55f, chosenSize * 2.3f)
+                var chosenSize = columnUnifiedSize[plan.columnId]
+                    ?: (plan.columnMedianLineHPx * 0.78f * fontScale).safeCoerceIn(spToPx(11.0f), spToPx(23.0f))
+                val minLineSize = max(spToPx(9.5f), chosenSize * 0.80f)
+                var layout = buildStaticLayout(text, innerW, chosenSize, Layout.Alignment.ALIGN_NORMAL, isReadingBlock = true)
+                val availGapH = (plan.nextLineTopBelowPx - orig.top - 2f * density)
+                    .coerceAtLeast(orig.height() * 1.15f)
+                val maxComfortableH = min(availGapH, max(orig.height() * 1.65f, chosenSize * 2.45f))
 
-                while (layout.height + padV * 2f > maxComfortableH && chosenSize > minColSize) {
-                    chosenSize = max(minColSize, chosenSize - stepPx)
-                    layout = buildStaticLayout(text, innerW, chosenSize, Layout.Alignment.ALIGN_NORMAL)
+                while (layout.height + padV * 2f > maxComfortableH && chosenSize > minLineSize) {
+                    chosenSize = max(minLineSize, chosenSize - stepPx)
+                    layout = buildStaticLayout(text, innerW, chosenSize, Layout.Alignment.ALIGN_NORMAL, isReadingBlock = true)
                 }
 
                 var actualTextW = 0f
@@ -604,7 +623,8 @@ class FuriganaOverlayView(context: Context) : View(context) {
                     actualTextW = max(actualTextW, layout.getLineWidth(lineIdx))
                 }
 
-                val finalW = max(orig.width() + padH * 1.1f, actualTextW + padH * 2f)
+                val coverRight = (orig.right + padH * 0.7f - anchorLeft).coerceAtLeast(orig.width() + padH * 1.1f)
+                val finalW = max(coverRight, actualTextW + padH * 2f)
                     .coerceAtMost(availW)
                     .coerceAtMost(viewW - anchorLeft - margin)
                 val finalH = max(orig.height() + padV * 1.1f, layout.height + padV * 2f)
@@ -744,15 +764,17 @@ class FuriganaOverlayView(context: Context) : View(context) {
         text: String,
         widthPx: Int,
         textSizePx: Float,
-        alignment: Layout.Alignment = Layout.Alignment.ALIGN_NORMAL
+        alignment: Layout.Alignment = Layout.Alignment.ALIGN_NORMAL,
+        isReadingBlock: Boolean = false
     ): StaticLayout {
+        enTextPaint.typeface = if (isReadingBlock) enReadingTypeface else enHudTypeface
         enTextPaint.textSize = textSizePx
         return StaticLayout.Builder
             .obtain(text, 0, text.length, enTextPaint, widthPx)
             .setAlignment(alignment)
             .setBreakStrategy(Layout.BREAK_STRATEGY_BALANCED)
             .setHyphenationFrequency(Layout.HYPHENATION_FREQUENCY_NONE)
-            .setLineSpacing(0f, 1.05f)
+            .setLineSpacing(0f, if (isReadingBlock) 1.14f else 1.05f)
             .setIncludePad(false)
             .build()
     }
