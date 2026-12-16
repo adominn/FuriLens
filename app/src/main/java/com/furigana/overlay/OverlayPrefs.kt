@@ -21,10 +21,12 @@ object OverlayPrefs {
     private const val KEY_ALLOWED_APPS = "allowed_apps"
     private const val KEY_HIDE_MASTERED = "hide_mastered"
     private const val KEY_ENGLISH_OVERLAY_MODE = "english_overlay_mode"
+    private const val KEY_BUBBLE_SHOW_SCAN = "bubble_show_scan"
     private const val KEY_BUBBLE_SHOW_AUTO = "bubble_show_auto"
     private const val KEY_BUBBLE_SHOW_PEEK = "bubble_show_peek"
     private const val KEY_BUBBLE_SHOW_EN = "bubble_show_en"
     private const val KEY_BUBBLE_COMPACT = "bubble_compact"
+    private const val KEY_BUBBLE_SCALE = "bubble_scale"
     private const val KEY_QUIZ_STATUS = "quiz_status"
     private const val KEY_QUIZ_FOCUS = "quiz_focus"
     private const val KEY_QUIZ_MODE = "quiz_mode"
@@ -34,6 +36,12 @@ object OverlayPrefs {
     private const val KEY_QUIZ_JLPT_FILTER = "quiz_jlpt_filter"
     private const val KEY_QUIZ_GRADUATE_ENABLED = "quiz_graduate_enabled"
     private const val KEY_QUIZ_GRADUATE_THRESHOLD = "quiz_graduate_threshold"
+    private const val KEY_QUIZ_SKIP_CORRECT = "quiz_skip_correct"
+    private const val KEY_BUBBLE_EDGE_DOCK = "bubble_edge_dock"
+    private const val KEY_EN_USE_ONLINE = "en_use_online"
+    private const val KEY_EN_USE_GEMINI = "en_use_gemini"
+    private const val KEY_GEMINI_API_KEY = "gemini_api_key"
+    private const val KEY_APP_THEME = "app_theme"
 
     private fun prefs(context: Context): SharedPreferences =
         context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
@@ -152,6 +160,13 @@ object OverlayPrefs {
         prefs(context).edit().putBoolean(KEY_ENGLISH_OVERLAY_MODE, enabled).apply()
     }
 
+    fun isShowScanPill(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_BUBBLE_SHOW_SCAN, true)
+
+    fun setShowScanPill(context: Context, show: Boolean) {
+        prefs(context).edit().putBoolean(KEY_BUBBLE_SHOW_SCAN, show).apply()
+    }
+
     fun isShowAutoBadge(context: Context): Boolean =
         prefs(context).getBoolean(KEY_BUBBLE_SHOW_AUTO, true)
 
@@ -178,6 +193,18 @@ object OverlayPrefs {
 
     fun setCompactBubbleEnabled(context: Context, compact: Boolean) {
         prefs(context).edit().putBoolean(KEY_BUBBLE_COMPACT, compact).apply()
+    }
+
+    fun getBubbleScale(context: Context): Float {
+        val p = prefs(context)
+        if (p.contains(KEY_BUBBLE_SCALE)) {
+            return p.getFloat(KEY_BUBBLE_SCALE, 0.85f).coerceIn(0.70f, 1.30f)
+        }
+        return if (isCompactBubbleEnabled(context)) 0.75f else 0.85f
+    }
+
+    fun setBubbleScale(context: Context, scale: Float) {
+        prefs(context).edit().putFloat(KEY_BUBBLE_SCALE, scale.coerceIn(0.70f, 1.30f)).apply()
     }
 
     fun getQuizStatusFilter(context: Context): QuizStatusFilter {
@@ -260,4 +287,46 @@ object OverlayPrefs {
 
     fun getEffectiveQuizGraduateThreshold(context: Context): Int =
         if (isQuizGraduateEnabled(context)) getQuizGraduateThreshold(context) else 0
+
+    fun isQuizSkipCorrectEnabled(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_QUIZ_SKIP_CORRECT, false)
+
+    fun setQuizSkipCorrectEnabled(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_QUIZ_SKIP_CORRECT, enabled).apply()
+    }
+
+    fun isBubbleEdgeDockEnabled(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_BUBBLE_EDGE_DOCK, false)
+
+    fun setBubbleEdgeDockEnabled(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_BUBBLE_EDGE_DOCK, enabled).apply()
+    }
+
+    fun isEnUseOnlineEnabled(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_EN_USE_ONLINE, true)
+
+    fun setEnUseOnlineEnabled(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_EN_USE_ONLINE, enabled).apply()
+    }
+
+    fun isEnUseGeminiEnabled(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_EN_USE_GEMINI, false)
+
+    fun setEnUseGeminiEnabled(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_EN_USE_GEMINI, enabled).apply()
+    }
+
+    fun getGeminiApiKey(context: Context): String =
+        prefs(context).getString(KEY_GEMINI_API_KEY, "") ?: ""
+
+    fun setGeminiApiKey(context: Context, key: String) {
+        prefs(context).edit().putString(KEY_GEMINI_API_KEY, key.trim()).apply()
+    }
+
+    fun getAppThemeMode(context: Context): String =
+        prefs(context).getString(KEY_APP_THEME, "dark") ?: "dark"
+
+    fun setAppThemeMode(context: Context, mode: String) {
+        prefs(context).edit().putString(KEY_APP_THEME, mode).apply()
+    }
 }

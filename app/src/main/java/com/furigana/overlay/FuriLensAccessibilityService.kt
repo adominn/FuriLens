@@ -223,8 +223,8 @@ class FuriLensAccessibilityService : AccessibilityService() {
                 return null
             }
 
-            // Cap shorter side at 1080px for fast, razor-sharp ML Kit OCR
-            val maxShortSide = 1080
+            // Keep up to 1440px short-side (native WQHD+) so small UI text strokes stay crisp
+            val maxShortSide = 1440
             val shortSide = minOf(origW, origH)
             if (shortSide > maxShortSide) {
                 val scale = maxShortSide.toFloat() / shortSide.toFloat()

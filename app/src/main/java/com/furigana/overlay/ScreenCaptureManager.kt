@@ -58,8 +58,18 @@ class ScreenCaptureManager(
             return luma
         }
 
-        fun hasSignificantChange(prev: ByteArray?, curr: ByteArray): Boolean =
-            FrameDiffDetector.hasChange(prev, curr)
+        fun hasSignificantChange(
+            prev: ByteArray?,
+            curr: ByteArray,
+            globalThreshold: Float = 3.5f,
+            tileThreshold: Float = 9.0f
+        ): Boolean =
+            FrameDiffDetector.hasChange(
+                prev = prev,
+                curr = curr,
+                globalThreshold = globalThreshold,
+                tileThreshold = tileThreshold
+            )
     }
 
     private val windowManager = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
@@ -162,8 +172,8 @@ class ScreenCaptureManager(
     }
 
     private fun computeCaptureDims(w: Int, h: Int): Pair<Int, Int> {
-        // Cap the shorter side at 1080px so portrait games stay sharp (~1080x2316 on QHD+)
-        val maxShortSide = 1080
+        // Keep up to 1440px short-side (native WQHD+) so small caption kanji stay crisp
+        val maxShortSide = 1440
         val shortSide = minOf(w, h)
         val scale = if (shortSide > maxShortSide) maxShortSide.toFloat() / shortSide else 1f
         val cw = (w * scale).roundToInt().coerceAtLeast(1)

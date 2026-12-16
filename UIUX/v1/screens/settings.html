@@ -1,0 +1,232 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SCR-04: Structured Settings — FuriLens UI/UX v1</title>
+  <link rel="stylesheet" href="../css/tokens.css">
+  <link rel="stylesheet" href="../css/base.css">
+  <link rel="stylesheet" href="../css/components.css">
+</head>
+<body>
+  <div class="doc-shell">
+    <header class="doc-topbar">
+      <div class="doc-topbar-inner">
+        <a href="../index.html" class="brand-mark">
+          <span class="brand-icon">あ</span>
+          <span>FuriLens UI/UX <span style="color:var(--text-muted);font-weight:500">v1 Reference</span></span>
+        </a>
+        <nav class="doc-nav">
+          <a href="../index.html">Overview</a>
+          <a href="dashboard.html">Home</a>
+          <a href="vocab.html">Library</a>
+          <a href="quiz.html">Quiz</a>
+          <a href="settings.html" class="active">Settings</a>
+          <a href="overlay-bubble.html">Bubble &amp; Peek</a>
+          <button type="button" class="btn btn-secondary btn-sm" data-theme-toggle>Theme: Sumi Dark</button>
+        </nav>
+      </div>
+    </header>
+
+    <main class="doc-main">
+      <div class="preview-stage">
+        <div class="phone-frame">
+          <div class="android-statusbar">
+            <span>14:50</span>
+            <span>5G+ · 89%</span>
+          </div>
+
+          <div class="phone-scroll">
+            <div class="app-header">
+              <div>
+                <div class="app-title">Settings</div>
+                <div class="app-subtitle">5 organized sections · Auto-saved</div>
+              </div>
+            </div>
+
+            <!-- Live Ruby Preview & Phase 3 Theme Controls -->
+            <div class="pref-group-title">1. Overlay &amp; Theme</div>
+            <div class="m3-card-tight">
+              <div style="padding:14px;background:var(--surface-elevated);border-bottom:1px solid var(--border-hairline);text-align:center">
+                <ruby class="jp" style="font-size:19px;font-weight:700">実力<rt data-ruby-preview data-ruby-swatch-target style="color:var(--accent-primary)">じつりょく</rt></ruby>
+                <span class="jp" style="font-size:19px">・</span>
+                <ruby class="jp" style="font-size:19px;font-weight:700">不足<rt data-ruby-swatch-target style="color:var(--accent-primary)">ぶそく</rt></ruby>
+                <div class="flex justify-between items-center" style="margin-top:10px;font-size:12px">
+                  <span style="color:var(--text-secondary)">Ruby Size</span>
+                  <strong class="num" data-ruby-size-label>100%</strong>
+                </div>
+                <input type="range" min="70" max="150" step="10" value="100" data-ruby-size style="width:100%;margin-top:4px">
+                <div style="text-align:left;margin-top:10px;font-size:11.5px;color:var(--text-secondary);font-weight:600">Overlay Furigana Theme</div>
+                <div class="theme-swatch-row">
+                  <button type="button" class="theme-swatch selected" data-overlay-theme="cyan"><span style="display:inline-block;width:9px;height:9px;border-radius:99px;background:#00E5FF;vertical-align:middle;margin-right:4px"></span>Cyan</button>
+                  <button type="button" class="theme-swatch" data-overlay-theme="sakura"><span style="display:inline-block;width:9px;height:9px;border-radius:99px;background:#FF80AB;vertical-align:middle;margin-right:4px"></span>Sakura</button>
+                  <button type="button" class="theme-swatch" data-overlay-theme="amber"><span style="display:inline-block;width:9px;height:9px;border-radius:99px;background:#FFD54F;vertical-align:middle;margin-right:4px"></span>Amber</button>
+                  <button type="button" class="theme-swatch" data-overlay-theme="white"><span style="display:inline-block;width:9px;height:9px;border-radius:99px;background:#F4F4F5;vertical-align:middle;margin-right:4px"></span>Clean</button>
+                </div>
+              </div>
+              <div style="padding:10px 14px;border-bottom:1px solid var(--border-hairline);display:flex;flex-direction:column;gap:6px">
+                <div style="font-weight:600;font-size:12.5px">App Theme</div>
+                <div class="chip-row" data-chip-group>
+                  <button type="button" class="m3-chip">System</button>
+                  <button type="button" class="m3-chip">Light</button>
+                  <button type="button" class="m3-chip selected">Dark</button>
+                </div>
+              </div>
+              <div class="pref-row">
+                <div><div style="font-weight:600">Hide Learned Kanji</div><div style="font-size:11.5px;color:var(--text-muted)">Keep Peek showing all words</div></div>
+                <div class="android-switch on" data-switch></div>
+              </div>
+              <div class="pref-row">
+                <div><div style="font-weight:600">English Cover Mode</div><div style="font-size:11.5px;color:var(--text-muted)">Replace Japanese text when EN ON</div></div>
+                <div class="android-switch" data-switch></div>
+              </div>
+            </div>
+
+            <div class="pref-group-title">2. Floating Bubble &amp; Live Preview</div>
+            <div class="m3-card-tight">
+              <div style="padding:12px 14px;background:var(--surface-elevated);border-bottom:1px solid var(--border-hairline)">
+                <div class="radial-stage" data-bubble-preview-stage>
+                  <div class="radial-center-wrap" data-bp-center style="cursor:default">
+                    あ<span class="handle-dot"></span>
+                  </div>
+                  <div class="radial-bottom-scan" data-bp-scan style="cursor:default">SCAN</div>
+                  <div class="radial-sat auto-on" data-bp-sat style="cursor:default">AUTO ●</div>
+                  <div class="radial-sat" data-bp-sat style="cursor:default">PEEK</div>
+                  <div class="radial-sat" data-bp-sat style="cursor:default">EN</div>
+                </div>
+                <div class="flex justify-between items-center" style="margin-top:8px;font-size:12px">
+                  <span style="color:var(--text-secondary)">Live 1:1 Size</span>
+                  <strong class="num" data-bubble-size-label>Bubble size: 85%</strong>
+                </div>
+                <input type="range" min="70" max="130" step="5" value="85" data-bubble-size-range style="width:100%;margin-top:4px">
+              </div>
+              <div class="pref-row">
+                <div><div style="font-weight:600">Snap Bubble to Edge</div><div style="font-size:11.5px;color:var(--text-muted)">Off = freely float anywhere</div></div>
+                <div class="android-switch" data-switch></div>
+              </div>
+              <div class="pref-row">
+                <div><div style="font-weight:600">Show SCAN Button Below Bubble</div><div style="font-size:11.5px;color:var(--text-muted)">Always visible for 1-tap scan</div></div>
+                <div class="android-switch on" data-switch data-bubble-scan-toggle></div>
+              </div>
+              <div class="pref-row">
+                <div><div style="font-weight:600">Show AUTO / PEEK / EN Badges</div><div style="font-size:11.5px;color:var(--text-muted)">Fan radially around bubble</div></div>
+                <div class="android-switch on" data-switch></div>
+              </div>
+            </div>
+
+            <div class="pref-group-title">3. Smart Scanning</div>
+            <div class="m3-card-tight">
+              <div class="pref-row">
+                <div><div style="font-weight:600">Event-Driven Scan</div><div style="font-size:11.5px;color:var(--text-muted)">Scan only when screen changes</div></div>
+                <div class="android-switch on" data-switch></div>
+              </div>
+              <div class="pref-row">
+                <div><div style="font-weight:600">Focus Scan Zone</div><div style="font-size:11.5px;color:var(--text-muted)">Dialogue &amp; card region only</div></div>
+                <button type="button" class="btn btn-secondary btn-sm">Adjust</button>
+              </div>
+            </div>
+
+            <div class="pref-group-title">4. Quiz &amp; Graduation</div>
+            <div class="m3-card-tight">
+              <div class="pref-row">
+                <div><div style="font-weight:600">Skip Words Answered Right</div><div style="font-size:11.5px;color:var(--text-muted)">Exclude streak &gt; 0 from quizzes</div></div>
+                <div class="android-switch on" data-switch></div>
+              </div>
+              <div class="pref-row">
+                <div><div style="font-weight:600">Suggest Mark Learned</div><div style="font-size:11.5px;color:var(--text-muted)">After 3× correct in a row</div></div>
+                <div class="android-switch on" data-switch></div>
+              </div>
+              <div class="pref-row">
+                <div><div style="font-weight:600;color:var(--semantic-danger)">Reset Answered-Right Progress</div><div style="font-size:11.5px;color:var(--text-muted)">Re-include previously passed quiz words</div></div>
+                <button type="button" class="btn btn-danger-outline btn-sm">Reset</button>
+              </div>
+            </div>
+
+            <div class="pref-group-title">5. Engine, Packs &amp; Backup</div>
+            <div class="m3-card-tight">
+              <div class="pref-row">
+                <div><div style="font-weight:600">Accessibility Service</div><div style="font-size:11.5px;color:var(--semantic-learned)">● Active · Screen-lock safe</div></div>
+                <span class="pill-badge learned">Ready</span>
+              </div>
+              <div class="pref-row">
+                <div><div style="font-weight:600">Offline Dictionary v4</div><div style="font-size:11.5px;color:var(--text-muted)">JMdict + JMnedict + 10,384 On/Kun</div></div>
+                <span class="pill-badge">Loaded</span>
+              </div>
+              <div class="pref-row">
+                <div><div style="font-weight:600">Community Game Reading Packs</div><div style="font-size:11.5px;color:var(--text-muted)">Gakumas Starter v1 · Import / Share JSON</div></div>
+                <button type="button" class="btn btn-secondary btn-sm" data-open-packs>Manage</button>
+              </div>
+              <div class="pref-row">
+                <div><div style="font-weight:600">Full JSON Backup &amp; Restore</div><div style="font-size:11.5px;color:var(--text-muted)">Vocab, SRS intervals &amp; daily stats (SAF)</div></div>
+                <button type="button" class="btn btn-secondary btn-sm" data-open-packs>Backup</button>
+              </div>
+              <div class="pref-row">
+                <div><div style="font-weight:600">AI Grammar Explain (BYOK Gemini)</div><div style="font-size:11.5px;color:var(--text-muted)">Optional Slice 4 · Offline Kuromoji default</div></div>
+                <div class="android-switch" data-switch></div>
+              </div>
+            </div>
+          </div>
+
+          <nav class="android-bottom-nav">
+            <a href="dashboard.html" class="nav-dest"><span class="nav-pill">⌂</span><span>Home</span></a>
+            <a href="vocab.html" class="nav-dest"><span class="nav-pill">▤</span><span>Library</span></a>
+            <a href="quiz.html" class="nav-dest"><span class="nav-pill">◎</span><span>Quiz</span></a>
+            <a href="settings.html" class="nav-dest active"><span class="nav-pill">⚙</span><span>Settings</span></a>
+          </nav>
+
+          <!-- Phase 3 · Slice 1 & 2: Community Packs & JSON Backup Modal -->
+          <div class="sheet-backdrop" data-packs-sheet>
+            <div class="bottom-sheet">
+              <div class="sheet-handle"></div>
+              <div class="flex justify-between items-center">
+                <strong style="font-size:15px">Packs &amp; JSON Backup</strong>
+                <button type="button" class="btn btn-secondary btn-sm" data-close-packs>Done</button>
+              </div>
+              <div class="m3-card-tight">
+                <div class="pref-row">
+                  <div>
+                    <div style="font-weight:600">Gakumas Idol Starter Pack</div>
+                    <div style="font-size:11.5px;color:var(--text-muted)">148 character &amp; produce terms · Active</div>
+                  </div>
+                  <span class="pill-badge learned">Installed</span>
+                </div>
+                <div class="pref-row">
+                  <div>
+                    <div style="font-weight:600">Import Community Pack (.json)</div>
+                    <div style="font-size:11.5px;color:var(--text-muted)">Merge into local custom overrides</div>
+                  </div>
+                  <button type="button" class="btn btn-primary btn-sm" data-close-packs>Import</button>
+                </div>
+              </div>
+              <div class="flex gap-2">
+                <button type="button" class="btn btn-secondary" style="flex:1" data-close-packs>Export Backup</button>
+                <button type="button" class="btn btn-secondary" style="flex:1" data-close-packs>Restore JSON</button>
+              </div>
+            </div>
+          </div>
+          <div class="phone-toast" data-phone-toast></div>
+        </div>
+
+        <aside class="flex-col gap-3">
+          <div class="panel">
+            <div class="section-label">SCR-04 · Settings &amp; Live Bubble</div>
+            <h2 style="font-size:19px;margin-bottom:8px">Instant theme, ruby &amp; 1:1 bubble previews</h2>
+            <p style="color:var(--text-secondary);line-height:1.55">
+              Adjusting bubble size, bottom <strong>SCAN</strong> pill visibility, or Phase 3 furigana color swatches updates immediately inside dedicated preview cards—so you never need to leave Settings or restart a game to see how it looks.
+            </p>
+          </div>
+          <div class="panel">
+            <div class="section-label">Try It Here</div>
+            <ul style="margin:0;padding-left:18px;color:var(--text-secondary);display:flex;flex-direction:column;gap:8px">
+              <li>Click the 4 <strong>Overlay Furigana Theme</strong> swatches to recolor the live ruby above.</li>
+              <li>Drag the <strong>Live 1:1 Size</strong> slider (<code>70%–130%</code>) and toggle <strong>Show SCAN</strong> to preview your radial bubble live.</li>
+              <li>Tap <strong>Manage</strong> or <strong>Backup</strong> to inspect the Phase 3 Community Packs &amp; JSON Backup sheet.</li>
+            </ul>
+          </div>
+        </aside>
+      </div>
+    </main>
+  </div>
+  <script src="../js/ui.js"></script>
+</body>
+</html>

@@ -3,6 +3,7 @@ package com.furigana.overlay
 import com.atilika.kuromoji.ipadic.Tokenizer
 import org.junit.AfterClass
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.BeforeClass
 import org.junit.Test
 import java.io.File
@@ -128,5 +129,77 @@ class CompoundMergerTest {
         assertEquals(listOf("開始時" to "かいしじ"), analyzeLine("ビジュアルレッスン開始時"))
         assertEquals(listOf("脆弱性" to "ぜいじゃくせい"), analyzeLine("脆弱性"))
         assertEquals(listOf("虚像" to "きょぞう"), analyzeLine("虚像"))
+    }
+
+    @Test
+    fun resolvesContextSensitiveFuuHokaAndAidaReadings() {
+        assertEquals(listOf("風" to "ふう"), analyzeLine("――わたしも、あんな風になりたい。"))
+        assertEquals(listOf("風" to "ふう", "思" to "おも"), analyzeLine("そんな風に思う"))
+        assertEquals(listOf("強" to "つよ", "風" to "かぜ", "吹" to "ふ"), analyzeLine("強い風が吹いている"))
+        assertEquals(listOf("風" to "ふう"), analyzeLine("アイドル風コーデ"))
+
+        assertEquals(
+            listOf("他" to "ほか", "人" to "ひと", "同" to "おな", "駄目" to "だめ"),
+            analyzeLine("他の人と同じじゃ、駄目なんです。")
+        )
+        assertEquals(
+            listOf("他" to "ほか", "何" to "なに"),
+            analyzeLine("他には何もありません。")
+        )
+        assertEquals(
+            listOf("他人" to "たにん", "比" to "くら"),
+            analyzeLine("他人と比べてしまう。")
+        )
+        assertEquals(listOf("少" to "すこ", "間" to "あいだ"), analyzeLine("少しの間だけ"))
+    }
+
+    @Test
+    fun readingSpecificWordSensesDistinguishHomographs() {
+        fun querySense(word: String, reading: String): String? {
+            return dictConn.prepareStatement(
+                "SELECT english FROM word_senses WHERE word = ? AND reading = ? LIMIT 1"
+            ).use { ps ->
+                ps.setString(1, word)
+                ps.setString(2, reading)
+                ps.executeQuery().use { rs ->
+                    if (rs.next()) rs.getString(1) else null
+                }
+            }
+        }
+
+        val fuuMeaning = querySense("風", "ふう") ?: ""
+        val kazeMeaning = querySense("風", "かぜ") ?: ""
+        assertTrue("Expected manner/style for 風(ふう), got $fuuMeaning", fuuMeaning.contains("style"))
+        assertTrue("Expected wind for 風(かぜ), got $kazeMeaning", kazeMeaning.contains("wind"))
+
+        val hitoMeaning = querySense("人", "ひと") ?: ""
+        val maeMeaning = querySense("前", "まえ") ?: ""
+        val hetaMeaning = querySense("下手", "へた") ?: ""
+        val hokaMeaning = querySense("他", "ほか") ?: ""
+        assertTrue("Expected person for 人(ひと), got $hitoMeaning", hitoMeaning.contains("person"))
+        assertTrue("Expected before/front for 前(まえ), got $maeMeaning", maeMeaning.contains("before"))
+        assertTrue("Expected unskillful for 下手(へた), got $hetaMeaning", hetaMeaning.contains("unskillful"))
+        assertTrue("Expected other/another for 他(ほか), got $hokaMeaning", hokaMeaning.contains("other"))
+    }
+
+    @Test
+    fun repairsKuromojiCompoundChainSplitsAndAppliesFusokuRendaku() {
+        assertEquals(
+            listOf("実力" to "じつりょく", "不足" to "ぶそく"),
+            analyzeLine("……まだまだ実力不足ですけど、")
+        )
+        assertEquals(
+            listOf("体力" to "たいりょく", "不足" to "ぶそく", "感" to "かん"),
+            analyzeLine("体力不足を感じる")
+        )
+        assertEquals(
+            listOf("自信" to "じしん", "不足" to "ぶそく"),
+            analyzeLine("自信不足です")
+        )
+        // Standalone 不足 keeps ふそく and known JMdict prefix compounds stay whole
+        assertEquals(listOf("不足" to "ふそく"), analyzeLine("不足している"))
+        assertEquals(listOf("大問題" to "だいもんだい"), analyzeLine("大問題だ"))
+        assertEquals(listOf("新感覚" to "しんかんかく"), analyzeLine("新感覚ゲーム"))
+        assertEquals(listOf("不可能性" to "ふかのうせい"), analyzeLine("不可能性"))
     }
 }

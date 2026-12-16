@@ -18,9 +18,11 @@ class VocabAdapter(
 ) : RecyclerView.Adapter<VocabAdapter.VocabViewHolder>() {
 
     private var entries: List<VocabEntry> = emptyList()
+    private var altReadingsByWord: Map<String, String> = emptyMap()
 
-    fun submitList(newEntries: List<VocabEntry>) {
+    fun submitList(newEntries: List<VocabEntry>, altReadings: Map<String, String> = emptyMap()) {
         entries = newEntries
+        altReadingsByWord = altReadings
         notifyDataSetChanged()
     }
 
@@ -40,6 +42,7 @@ class VocabAdapter(
         private val tvWord: TextView = itemView.findViewById(R.id.tvVocabWord)
         private val tvReading: TextView = itemView.findViewById(R.id.tvVocabReading)
         private val tvJlpt: TextView = itemView.findViewById(R.id.tvVocabJlpt)
+        private val tvAltReadings: TextView = itemView.findViewById(R.id.tvVocabAltReadings)
         private val tvEnglish: TextView = itemView.findViewById(R.id.tvVocabEnglish)
         private val tvSeenCount: TextView = itemView.findViewById(R.id.tvSeenCount)
         private val btnSpeak: TextView = itemView.findViewById(R.id.btnSpeakVocab)
@@ -49,6 +52,13 @@ class VocabAdapter(
             val ctx = itemView.context
             tvWord.text = entry.word
             tvReading.text = entry.reading
+            val altReadings = altReadingsByWord[entry.word]
+            if (!altReadings.isNullOrBlank()) {
+                tvAltReadings.visibility = View.VISIBLE
+                tvAltReadings.text = altReadings
+            } else {
+                tvAltReadings.visibility = View.GONE
+            }
             tvEnglish.text = entry.english.ifBlank { "(No offline English gloss)" }
             tvSeenCount.text = "seen ×${entry.seenCount}"
 

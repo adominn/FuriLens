@@ -41,17 +41,57 @@ class FuriganaOverlayView(context: Context) : View(context) {
 
     var onItemTapped: ((FuriganaItem, RectF) -> Unit)? = null
     var onEmptySpaceTapped: (() -> Unit)? = null
+    var onPeekTargetsLaidOut: ((List<Pair<FuriganaItem, RectF>>) -> Unit)? = null
 
-    private val inspectBorderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+    private val peekPillBgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+        color = Color.argb(226, 18, 21, 27)
+    }
+
+    private val peekPillStrokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
-        strokeWidth = 3f * context.resources.displayMetrics.density
-        color = Color.argb(180, 251, 191, 36)
+        strokeWidth = 1.2f * context.resources.displayMetrics.density
+        color = Color.argb(210, 251, 191, 36)
+    }
+
+    private val peekPillDotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+        color = Color.parseColor("#FBBF24")
+    }
+
+    private val peekPillTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+        color = Color.parseColor("#F3F5F8")
+        textSize = 11.5f * context.resources.displayMetrics.density
+        typeface = Typeface.DEFAULT_BOLD
     }
 
     private val inspectHighlightPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
-        strokeWidth = 1.2f * context.resources.displayMetrics.density
-        color = Color.argb(150, 251, 191, 36)
+        strokeWidth = 1.9f * context.resources.displayMetrics.density
+        color = Color.argb(225, 251, 191, 36)
+    }
+
+    private val inspectHighlightFillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+        color = Color.argb(30, 251, 191, 36)
+    }
+
+    private val inspectLearnedStrokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 1.8f * context.resources.displayMetrics.density
+        color = Color.argb(220, 52, 211, 153)
+    }
+
+    private val inspectLearnedFillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+        color = Color.argb(28, 52, 211, 153)
+    }
+
+    private val learnedPillBorderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 1.0f * context.resources.displayMetrics.density
+        color = Color.argb(180, 52, 211, 153)
     }
 
     private val focusZonePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -115,12 +155,17 @@ class FuriganaOverlayView(context: Context) : View(context) {
     }
 
     private val placedPills = mutableListOf<RectF>()
+    private val peekTargetBoxes = mutableListOf<Pair<FuriganaItem, RectF>>()
     @Volatile
     private var lastDrawnPillsSnapshot: List<RectF> = emptyList()
+    @Volatile
+    private var lastPeekTargetBoxesSnapshot: List<Pair<FuriganaItem, RectF>> = emptyList()
     private val tempRect = RectF()
     private val glyphBounds = Rect()
 
     fun getRenderedPillRects(): List<RectF> = lastDrawnPillsSnapshot
+
+    fun getPlacedPeekTargets(): List<Pair<FuriganaItem, RectF>> = lastPeekTargetBoxesSnapshot
 
     fun setInspectMode(enabled: Boolean) {
         inspectMode = enabled
@@ -152,9 +197,36 @@ class FuriganaOverlayView(context: Context) : View(context) {
             items = emptyList()
             translatedBlocks = emptyList()
             lastDrawnPillsSnapshot = emptyList()
+            lastPeekTargetBoxesSnapshot = emptyList()
             placedPairs.clear()
+            peekTargetBoxes.clear()
             invalidate()
         }
+    }
+
+    private fun drawPeekStatusPill(canvas: Canvas, viewW: Float) {
+        val label = "Peek · Tap any kanji"
+        val dotRadius = 3.5f * density
+        val dotGap = 7f * density
+        val padH = 12f * density
+        val padV = 6f * density
+        val textW = peekPillTextPaint.measureText(label)
+        val pillW = padH * 2f + dotRadius * 2f + dotGap + textW
+        val pillH = peekPillTextPaint.textSize + padV * 2f
+        val left = (viewW - pillW) / 2f
+        val top = 42f * density
+        val rect = RectF(left, top, left + pillW, top + pillH)
+        val corner = pillH / 2f
+        canvas.drawRoundRect(rect, corner, corner, peekPillBgPaint)
+        canvas.drawRoundRect(rect, corner, corner, peekPillStrokePaint)
+
+        val dotCx = left + padH + dotRadius
+        val dotCy = rect.centerY()
+        canvas.drawCircle(dotCx, dotCy, dotRadius, peekPillDotPaint)
+
+        val fm = peekPillTextPaint.fontMetrics
+        val baseline = rect.centerY() - (fm.ascent + fm.descent) / 2f
+        canvas.drawText(label, dotCx + dotRadius + dotGap, baseline, peekPillTextPaint)
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -167,28 +239,35 @@ class FuriganaOverlayView(context: Context) : View(context) {
             drawFocusZoneBrackets(canvas, viewW, viewH)
         }
 
-        // Subtle amber edge frame when Tap-to-Peek Inspect Mode is active
+        // Sleek top-center Peek status pill (replaces full-screen perimeter border)
         if (inspectMode && viewW > 0 && viewH > 0) {
-            val inset = 2f * density
-            canvas.drawRect(inset, inset, viewW - inset, viewH - inset, inspectBorderPaint)
+            drawPeekStatusPill(canvas, viewW)
         }
 
         if (translatedBlocks.isNotEmpty()) {
             placedPills.clear()
             placedPairs.clear()
+            peekTargetBoxes.clear()
             drawTranslatedBlocks(canvas, viewW, viewH)
             lastDrawnPillsSnapshot = placedPills.map { RectF(it) }
+            lastPeekTargetBoxesSnapshot = emptyList()
             return
         }
 
         if (items.isEmpty()) {
             lastDrawnPillsSnapshot = emptyList()
+            lastPeekTargetBoxesSnapshot = emptyList()
             placedPairs.clear()
+            peekTargetBoxes.clear()
+            if (inspectMode) {
+                post { onPeekTargetsLaidOut?.invoke(emptyList()) }
+            }
             return
         }
 
         placedPills.clear()
         placedPairs.clear()
+        peekTargetBoxes.clear()
 
         // Compute per-line minimum clearance above/below so every word on the same line
         // chooses a consistent side (above vs below) instead of zig-zagging.
@@ -213,6 +292,13 @@ class FuriganaOverlayView(context: Context) : View(context) {
             }
         }
         lastDrawnPillsSnapshot = placedPills.map { RectF(it) }
+        if (inspectMode) {
+            val snap = peekTargetBoxes.map { it.first to RectF(it.second) }
+            lastPeekTargetBoxesSnapshot = snap
+            post { onPeekTargetsLaidOut?.invoke(snap) }
+        } else {
+            lastPeekTargetBoxesSnapshot = emptyList()
+        }
     }
 
     private fun drawHorizontalFurigana(
@@ -337,12 +423,20 @@ class FuriganaOverlayView(context: Context) : View(context) {
         placedPairs.add(Pair(item, finalRect))
 
         if (inspectMode) {
-            canvas.drawRoundRect(item.bounds, 4f * density, 4f * density, inspectHighlightPaint)
+            val box = drawPeekBoundsBox(canvas, item, viewW, viewH)
+            val hitRect = RectF(box)
+            if (kotlin.math.abs(finalRect.centerX() - box.centerX()) <= max(box.width(), finalRect.width())) {
+                hitRect.union(finalRect)
+            }
+            peekTargetBoxes.add(item to hitRect)
         }
 
         if (drawPill) {
             canvas.drawRoundRect(finalRect, pillCornerRadius, pillCornerRadius, pillPaint)
-            canvas.drawRoundRect(finalRect, pillCornerRadius, pillCornerRadius, pillBorderPaint)
+            canvas.drawRoundRect(
+                finalRect, pillCornerRadius, pillCornerRadius,
+                if (inspectMode && item.isMastered) learnedPillBorderPaint else pillBorderPaint
+            )
         }
 
         val drawX = finalRect.left + padH
@@ -386,11 +480,19 @@ class FuriganaOverlayView(context: Context) : View(context) {
         placedPills.add(rect)
         placedPairs.add(Pair(item, rect))
         if (inspectMode) {
-            canvas.drawRoundRect(item.bounds, 4f * density, 4f * density, inspectHighlightPaint)
+            val box = drawPeekBoundsBox(canvas, item, viewW, viewH)
+            val hitRect = RectF(box)
+            if (kotlin.math.abs(rect.centerY() - box.centerY()) <= max(box.height(), rect.height())) {
+                hitRect.union(rect)
+            }
+            peekTargetBoxes.add(item to hitRect)
         }
         if (usePillBackdrop) {
             canvas.drawRoundRect(rect, pillCornerRadius, pillCornerRadius, pillPaint)
-            canvas.drawRoundRect(rect, pillCornerRadius, pillCornerRadius, pillBorderPaint)
+            canvas.drawRoundRect(
+                rect, pillCornerRadius, pillCornerRadius,
+                if (inspectMode && item.isMastered) learnedPillBorderPaint else pillBorderPaint
+            )
         }
 
         var y = rect.top + normalPadV - fm.ascent
@@ -405,88 +507,275 @@ class FuriganaOverlayView(context: Context) : View(context) {
     }
 
     private fun drawTranslatedBlocks(canvas: Canvas, viewW: Float, viewH: Float) {
-        val padH = 4.5f * density
-        val padV = 2.5f * density
-        val radius = 5.5f * density
-        val margin = 3f * density
+        val n = translatedBlocks.size
+        if (n == 0) return
 
-        for (block in translatedBlocks) {
+        val rowGutter = 4.0f * density
+        val radius = 6.0f * density
+        val margin = 4.0f * density
+        val colLeftTol = 18f * density
+
+        // Step A: Group left-aligned multi-line blocks (e.g. lyrics or dialogue lists)
+        // so all lines in the column share one uniform font size and flush left edge.
+        val blockColumnMedianH = FloatArray(n) { -1f }
+        val isLeftColumnBlock = BooleanArray(n) { false }
+        val assigned = BooleanArray(n)
+
+        for (i in 0 until n) {
+            if (assigned[i]) continue
+            val bi = translatedBlocks[i]
+            val hi = if (bi.sourceLineHeightPx > 0f) bi.sourceLineHeightPx else bi.bounds.height()
+            val members = mutableListOf(i)
+            for (j in i + 1 until n) {
+                if (assigned[j]) continue
+                val bj = translatedBlocks[j]
+                val hj = if (bj.sourceLineHeightPx > 0f) bj.sourceLineHeightPx else bj.bounds.height()
+                val sameLeft = kotlin.math.abs(bj.bounds.left - bi.bounds.left) <= colLeftTol
+                val ratioH = min(hi, hj) / max(hi, hj).coerceAtLeast(1f)
+                if (sameLeft && ratioH >= 0.65f) {
+                    members.add(j)
+                }
+            }
+            val isSingleWideLeftLine = members.size == 1 &&
+                bi.bounds.width() >= viewW * 0.38f &&
+                bi.bounds.left <= viewW * 0.22f
+            if (members.size >= 2 || isSingleWideLeftLine) {
+                val heights = members.map { idx ->
+                    val b = translatedBlocks[idx]
+                    if (b.sourceLineHeightPx > 0f) b.sourceLineHeightPx else b.bounds.height()
+                }.sorted()
+                val medianH = heights[heights.size / 2]
+                for (mIdx in members) {
+                    assigned[mIdx] = true
+                    isLeftColumnBlock[mIdx] = true
+                    blockColumnMedianH[mIdx] = medianH
+                }
+            }
+        }
+
+        for (i in 0 until n) {
+            val block = translatedBlocks[i]
             val text = block.translatedText.trim()
             if (text.isEmpty()) continue
 
             val orig = block.bounds
-            // Keep EN cards tight to the Japanese element they cover instead of fixed 96dp bloat
-            val minW = min(viewW - margin * 2f, max(orig.width() + padH * 2f, 38f * density))
-            val targetW = min(viewW - margin * 2f, max(minW, orig.width() * 1.18f + padH * 2f))
-            val innerW = (targetW - padH * 2f).toInt().coerceAtLeast(28)
+            val inLeftCol = isLeftColumnBlock[i]
+            val srcLineH = if (block.sourceLineHeightPx > 0f) block.sourceLineHeightPx else orig.height()
 
-            val maxStartSize = min(orig.height() * 0.62f, spToPx(13.0f * fontScale))
-                .safeCoerceIn(spToPx(8.0f), spToPx(15.5f))
-            val minSize = spToPx(7.5f)
-            val stepPx = spToPx(0.75f)
-            var chosenSize = maxStartSize
-            var layout = buildStaticLayout(text, innerW, chosenSize)
-            val maxComfortableH = max(orig.height() * 1.25f, spToPx(18f))
-
-            while (layout.height + padV * 2f > maxComfortableH && chosenSize > minSize) {
-                chosenSize = max(minSize, chosenSize - stepPx)
-                layout = buildStaticLayout(text, innerW, chosenSize)
+            // Respect adjacent same-row siblings so horizontal buttons never collide or stack awkwardly
+            var rowLeftLimit = margin
+            var rowRightLimit = viewW - margin
+            for (j in 0 until n) {
+                if (i == j) continue
+                val other = translatedBlocks[j].bounds
+                val rowTol = max(orig.height(), other.height()) * 0.65f
+                if (kotlin.math.abs(other.centerY() - orig.centerY()) < rowTol) {
+                    if (other.centerX() < orig.centerX()) {
+                        rowLeftLimit = max(rowLeftLimit, other.right + rowGutter)
+                    } else if (other.centerX() > orig.centerX()) {
+                        rowRightLimit = min(rowRightLimit, other.left - rowGutter)
+                    }
+                }
             }
 
-            // Shrink width cleanly around actual rendered lines so adjacent labels don't collide
-            val actualTextW = if (layout.lineCount == 1) {
-                min(innerW.toFloat(), layout.getLineWidth(0))
+            if (inLeftCol) {
+                val padH = max(6.0f * density, blockColumnMedianH[i] * 0.16f)
+                val padV = max(3.5f * density, blockColumnMedianH[i] * 0.12f)
+                val anchorLeft = (orig.left - padH * 0.5f).coerceIn(rowLeftLimit, max(rowLeftLimit, viewW - margin - 40f * density))
+                val availW = (min(rowRightLimit, viewW - margin) - anchorLeft)
+                    .coerceAtLeast(orig.width() + padH * 2f)
+                val innerW = (availW - padH * 2f).toInt().coerceAtLeast(24)
+
+                val colTargetSize = (blockColumnMedianH[i] * 0.80f * fontScale)
+                    .safeCoerceIn(spToPx(11.0f), spToPx(24.0f))
+                val minColSize = max(spToPx(9.5f), colTargetSize * 0.72f)
+                val stepPx = spToPx(0.75f)
+                var chosenSize = colTargetSize
+                var layout = buildStaticLayout(text, innerW, chosenSize, Layout.Alignment.ALIGN_NORMAL)
+                val maxComfortableH = max(orig.height() * 1.55f, chosenSize * 2.3f)
+
+                while (layout.height + padV * 2f > maxComfortableH && chosenSize > minColSize) {
+                    chosenSize = max(minColSize, chosenSize - stepPx)
+                    layout = buildStaticLayout(text, innerW, chosenSize, Layout.Alignment.ALIGN_NORMAL)
+                }
+
+                var actualTextW = 0f
+                for (lineIdx in 0 until layout.lineCount) {
+                    actualTextW = max(actualTextW, layout.getLineWidth(lineIdx))
+                }
+
+                val finalW = max(orig.width() + padH * 1.1f, actualTextW + padH * 2f)
+                    .coerceAtMost(availW)
+                    .coerceAtMost(viewW - anchorLeft - margin)
+                val finalH = max(orig.height() + padV * 1.1f, layout.height + padV * 2f)
+                    .coerceAtMost(viewH - margin * 2f)
+
+                var top = (orig.centerY() - finalH / 2f).coerceIn(margin, max(margin, viewH - finalH - margin))
+                val hardTop = (orig.top - padV * 0.5f).coerceAtLeast(margin)
+                val hardBot = (orig.bottom + padV * 0.5f).coerceAtMost(viewH - margin)
+                if (top > hardTop) top = hardTop
+                if (top + finalH < hardBot) top = (hardBot - finalH).coerceAtLeast(margin)
+
+                val cardRect = RectF(anchorLeft, top, anchorLeft + finalW, top + finalH)
+                for (existing in placedPills) {
+                    if (RectF.intersects(cardRect, existing)) {
+                        val sameRow = kotlin.math.abs(existing.centerY() - orig.centerY()) < max(orig.height(), existing.height()) * 0.65f
+                        if (!sameRow) {
+                            val shiftedTop = (existing.bottom + 2.0f * density)
+                                .coerceIn(margin, max(margin, viewH - finalH - margin))
+                            cardRect.offsetTo(cardRect.left, shiftedTop)
+                        }
+                    }
+                }
+                placedPills.add(cardRect)
+                drawTranslatedCardAndText(canvas, cardRect, block, layout, padH, padV, isCentered = false)
             } else {
-                var maxLineW = 0f
-                for (i in 0 until layout.lineCount) {
-                    maxLineW = max(maxLineW, layout.getLineWidth(i))
+                // Step B: Tight Bounded Game HUD Buttons / Badges
+                val padH = 4.0f * density
+                val padV = 2.0f * density
+                val availRowW = (rowRightLimit - rowLeftLimit).coerceAtLeast(orig.width() + padH * 2f)
+                val desiredMaxW = min(availRowW, max(orig.width() * 1.38f + padH * 2f, orig.width() + 20f * density))
+                val innerW = (desiredMaxW - padH * 2f).toInt().coerceAtLeast(20)
+
+                val targetSize = (srcLineH * 0.78f * fontScale)
+                    .safeCoerceIn(spToPx(9.5f), spToPx(22.0f))
+                val minSize = spToPx(8.0f)
+                val stepPx = spToPx(0.75f)
+                var chosenSize = targetSize
+                var layout = buildStaticLayout(text, innerW, chosenSize, Layout.Alignment.ALIGN_CENTER)
+                val maxComfortableH = max(orig.height() * 1.28f + padV * 2f, spToPx(15f))
+
+                while (layout.height + padV * 2f > maxComfortableH && chosenSize > minSize) {
+                    chosenSize = max(minSize, chosenSize - stepPx)
+                    layout = buildStaticLayout(text, innerW, chosenSize, Layout.Alignment.ALIGN_CENTER)
                 }
-                maxLineW.coerceAtLeast(orig.width())
-            }
 
-            val boxW = max(orig.width() + 2f * density, actualTextW + padH * 2f)
-                .coerceAtMost(viewW - margin * 2f)
-            val boxH = max(orig.height() + 2f * density, layout.height + padV * 2f)
-                .coerceAtMost(viewH - margin * 2f)
-
-            val left = (orig.centerX() - boxW / 2f)
-                .coerceIn(margin, max(margin, viewW - boxW - margin))
-            val top = (orig.centerY() - boxH / 2f)
-                .coerceIn(margin, max(margin, viewH - boxH - margin))
-
-            val cardRect = RectF(left, top, left + boxW, top + boxH)
-
-            // Vertical collision avoidance so English cover cards never stack on top of each other
-            for (existing in placedPills) {
-                if (RectF.intersects(cardRect, existing)) {
-                    val shiftedTop = (existing.bottom + 2.5f * density)
-                        .coerceIn(margin, max(margin, viewH - boxH - margin))
-                    cardRect.offsetTo(cardRect.left, shiftedTop)
+                var actualTextW = 0f
+                for (lineIdx in 0 until layout.lineCount) {
+                    actualTextW = max(actualTextW, layout.getLineWidth(lineIdx))
                 }
+
+                val minCoverW = orig.width() + padH * 1.2f
+                val minCoverH = orig.height() + padV * 1.2f
+                val boxW = max(minCoverW, actualTextW + padH * 2f)
+                    .coerceAtMost(availRowW)
+                    .coerceAtMost(viewW - margin * 2f)
+                val boxH = max(minCoverH, layout.height + padV * 2f)
+                    .coerceAtMost(viewH - margin * 2f)
+
+                val minLeft = rowLeftLimit.coerceAtMost(max(margin, viewW - boxW - margin))
+                val maxLeft = (rowRightLimit - boxW).coerceAtLeast(minLeft).coerceAtMost(max(margin, viewW - boxW - margin))
+                var left = (orig.centerX() - boxW / 2f).coerceIn(minLeft, maxLeft)
+                var right = left + boxW
+                val hardLeftCover = (orig.left - padH * 0.5f).coerceAtLeast(rowLeftLimit)
+                val hardRightCover = (orig.right + padH * 0.5f).coerceAtMost(rowRightLimit)
+                if (left > hardLeftCover) left = hardLeftCover
+                if (right < hardRightCover) right = hardRightCover
+                val finalW = (right - left).coerceAtMost(viewW - margin * 2f)
+                left = left.coerceIn(margin, max(margin, viewW - finalW - margin))
+
+                var top = (orig.centerY() - boxH / 2f)
+                    .coerceIn(margin, max(margin, viewH - boxH - margin))
+                var bottom = top + boxH
+                val hardTopCover = (orig.top - padV * 0.5f).coerceAtLeast(margin)
+                val hardBottomCover = (orig.bottom + padV * 0.5f).coerceAtMost(viewH - margin)
+                if (top > hardTopCover) top = hardTopCover
+                if (bottom < hardBottomCover) bottom = hardBottomCover
+                val finalH = (bottom - top).coerceAtMost(viewH - margin * 2f)
+                top = top.coerceIn(margin, max(margin, viewH - finalH - margin))
+
+                val finalInnerW = (finalW - padH * 2f).toInt().coerceAtLeast(16)
+                if (layout.width != finalInnerW) {
+                    layout = buildStaticLayout(text, finalInnerW, chosenSize, Layout.Alignment.ALIGN_CENTER)
+                }
+
+                val cardRect = RectF(left, top, left + finalW, top + finalH)
+                for (existing in placedPills) {
+                    if (RectF.intersects(cardRect, existing)) {
+                        val sameRow = kotlin.math.abs(existing.centerY() - orig.centerY()) < max(orig.height(), existing.height()) * 0.65f
+                        if (!sameRow) {
+                            val shiftedTop = (existing.bottom + 2.0f * density)
+                                .coerceIn(margin, max(margin, viewH - finalH - margin))
+                            cardRect.offsetTo(cardRect.left, shiftedTop)
+                        }
+                    }
+                }
+                placedPills.add(cardRect)
+                drawTranslatedCardAndText(canvas, cardRect, block, layout, padH, padV, isCentered = true)
             }
-            placedPills.add(cardRect)
-
-            canvas.drawRoundRect(cardRect, radius, radius, enCardBgPaint)
-            canvas.drawRoundRect(cardRect, radius, radius, enCardBorderPaint)
-
-            val textY = cardRect.top + ((cardRect.height() - layout.height) / 2f).coerceAtLeast(padV)
-            val textX = cardRect.left + ((cardRect.width() - actualTextW) / 2f).coerceAtLeast(padH)
-            canvas.save()
-            canvas.clipRect(cardRect)
-            canvas.translate(textX, textY)
-            layout.draw(canvas)
-            canvas.restore()
         }
     }
 
-    private fun buildStaticLayout(text: String, widthPx: Int, textSizePx: Float): StaticLayout {
+    private fun drawTranslatedCardAndText(
+        canvas: Canvas,
+        cardRect: RectF,
+        block: TranslatedBlock,
+        layout: StaticLayout,
+        padH: Float,
+        padV: Float,
+        isCentered: Boolean
+    ) {
+        val radius = 6.0f * density
+        enCardBgPaint.color = (0xFF shl 24) or (block.bgColor and 0x00FFFFFF)
+        enTextPaint.color = block.textColor
+        enCardBorderPaint.color = if (block.textColor == BackgroundColorSampler.DARK_TEXT_COLOR) {
+            Color.argb(18, 15, 23, 42)
+        } else {
+            Color.argb(20, 255, 255, 255)
+        }
+
+        canvas.drawRoundRect(cardRect, radius, radius, enCardBgPaint)
+        canvas.drawRoundRect(cardRect, radius, radius, enCardBorderPaint)
+
+        val textY = cardRect.top + ((cardRect.height() - layout.height) / 2f).coerceAtLeast(padV)
+        val textX = if (isCentered) {
+            cardRect.left + ((cardRect.width() - layout.width) / 2f).coerceAtLeast(padH)
+        } else {
+            cardRect.left + padH
+        }
+        canvas.save()
+        canvas.clipRect(cardRect)
+        canvas.translate(textX, textY)
+        layout.draw(canvas)
+        canvas.restore()
+    }
+
+    private fun buildStaticLayout(
+        text: String,
+        widthPx: Int,
+        textSizePx: Float,
+        alignment: Layout.Alignment = Layout.Alignment.ALIGN_NORMAL
+    ): StaticLayout {
         enTextPaint.textSize = textSizePx
         return StaticLayout.Builder
             .obtain(text, 0, text.length, enTextPaint, widthPx)
-            .setAlignment(Layout.Alignment.ALIGN_NORMAL)
-            .setLineSpacing(0f, 1.08f)
+            .setAlignment(alignment)
+            .setBreakStrategy(Layout.BREAK_STRATEGY_BALANCED)
+            .setHyphenationFrequency(Layout.HYPHENATION_FREQUENCY_NONE)
+            .setLineSpacing(0f, 1.05f)
             .setIncludePad(false)
             .build()
+    }
+
+    private fun drawPeekBoundsBox(canvas: Canvas, item: FuriganaItem, viewW: Float, viewH: Float): RectF {
+        val padX = 3.0f * density
+        val padY = 2.5f * density
+        val box = RectF(
+            (item.bounds.left - padX).coerceAtLeast(1f * density),
+            (item.bounds.top - padY).coerceAtLeast(1f * density),
+            (item.bounds.right + padX).coerceAtMost(viewW - 1f * density),
+            (item.bounds.bottom + padY).coerceAtMost(viewH - 1f * density)
+        )
+        val radius = 5f * density
+        canvas.drawRoundRect(
+            box, radius, radius,
+            if (item.isMastered) inspectLearnedFillPaint else inspectHighlightFillPaint
+        )
+        canvas.drawRoundRect(
+            box, radius, radius,
+            if (item.isMastered) inspectLearnedStrokePaint else inspectHighlightPaint
+        )
+        return box
     }
 
     private fun drawFocusZoneBrackets(canvas: Canvas, viewW: Float, viewH: Float) {

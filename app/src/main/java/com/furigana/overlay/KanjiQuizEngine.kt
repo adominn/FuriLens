@@ -56,7 +56,8 @@ object KanjiQuizEngine {
         focus: QuizFocus,
         mode: QuizMode,
         jlptFilter: Set<String> = emptySet(),
-        jlptLookup: (String) -> String? = { null }
+        jlptLookup: (String) -> String? = { null },
+        excludeAnsweredRight: Boolean = false
     ): List<VocabEntry> {
         return allEntries.filter { entry ->
             val statusOk = when (statusFilter) {
@@ -65,6 +66,10 @@ object KanjiQuizEngine {
                 QuizStatusFilter.ALL -> true
             }
             if (!statusOk) return@filter false
+
+            if (excludeAnsweredRight && entry.quizCorrectStreak > 0) {
+                return@filter false
+            }
 
             if (focus == QuizFocus.MISSED && entry.quizWrongCount <= 0) {
                 return@filter false
@@ -92,7 +97,8 @@ object KanjiQuizEngine {
         count: Int = 10,
         random: Random = Random.Default,
         jlptFilter: Set<String> = emptySet(),
-        jlptLookup: (String) -> String? = { null }
+        jlptLookup: (String) -> String? = { null },
+        excludeAnsweredRight: Boolean = false
     ): List<QuizQuestion> {
         val poolEntries = filterEligibleEntries(
             allEntries = allEntries,
@@ -100,7 +106,8 @@ object KanjiQuizEngine {
             focus = focus,
             mode = mode,
             jlptFilter = jlptFilter,
-            jlptLookup = jlptLookup
+            jlptLookup = jlptLookup,
+            excludeAnsweredRight = excludeAnsweredRight
         )
         if (poolEntries.isEmpty()) return emptyList()
 

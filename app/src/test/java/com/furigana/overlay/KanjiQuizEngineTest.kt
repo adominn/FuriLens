@@ -193,4 +193,42 @@ class KanjiQuizEngineTest {
             }
         }
     }
+
+    @Test
+    fun excludeAnsweredRightSkipsWordsWithPositiveCorrectStreak() {
+        val entries = listOf(
+            VocabEntry("音", "おん", "sound", seenCount = 10, firstSeenAt = 1L, lastSeenAt = 5L, mastered = false, quizCorrectStreak = 1, quizWrongCount = 2),
+            VocabEntry("張", "ちょう", "stretch", seenCount = 8, firstSeenAt = 1L, lastSeenAt = 4L, mastered = false, quizCorrectStreak = 0, quizWrongCount = 2),
+            VocabEntry("緊", "きん", "tense", seenCount = 5, firstSeenAt = 1L, lastSeenAt = 3L, mastered = false, quizCorrectStreak = 0, quizWrongCount = 0)
+        )
+
+        val keptAll = KanjiQuizEngine.filterEligibleEntries(
+            allEntries = entries,
+            statusFilter = QuizStatusFilter.LEARNING,
+            focus = QuizFocus.BALANCED,
+            mode = QuizMode.READING,
+            excludeAnsweredRight = false
+        )
+        assertEquals(setOf("音", "張", "緊"), keptAll.map { it.word }.toSet())
+
+        val skippedRight = KanjiQuizEngine.filterEligibleEntries(
+            allEntries = entries,
+            statusFilter = QuizStatusFilter.LEARNING,
+            focus = QuizFocus.BALANCED,
+            mode = QuizMode.READING,
+            excludeAnsweredRight = true
+        )
+        assertEquals(setOf("張", "緊"), skippedRight.map { it.word }.toSet())
+
+        val missedAndUnresolved = KanjiQuizEngine.generateSession(
+            allEntries = entries,
+            statusFilter = QuizStatusFilter.LEARNING,
+            focus = QuizFocus.MISSED,
+            mode = QuizMode.READING,
+            count = 10,
+            random = Random(1),
+            excludeAnsweredRight = true
+        )
+        assertEquals(listOf("張"), missedAndUnresolved.map { it.entry.word })
+    }
 }

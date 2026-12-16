@@ -1,5 +1,6 @@
 package com.furigana.overlay
 
+import android.animation.ValueAnimator
 import android.app.Activity
 import android.app.KeyguardManager
 import android.app.Notification
@@ -24,8 +25,10 @@ import android.speech.tts.TextToSpeech
 import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
+import android.view.animation.DecelerateInterpolator
 import android.widget.Toast
 import kotlin.math.abs
+import androidx.core.animation.doOnEnd
 import androidx.core.app.NotificationCompat
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -97,10 +100,13 @@ class OverlayService : Service() {
 
     private var furiganaView: FuriganaOverlayView? = null
     private var furiganaParams: WindowManager.LayoutParams? = null
+    private var furiganaWindowManager: WindowManager? = null
     private var bubbleView: FloatingBubbleView? = null
     private var bubbleParams: WindowManager.LayoutParams? = null
     private var peekPopupView: PeekPopupView? = null
     private var peekPopupParams: WindowManager.LayoutParams? = null
+    private val peekHitTargets = mutableListOf<Pair<View, WindowManager.LayoutParams>>()
+    private var peekTargetsHiddenForCapture = false
     private var dismissTargetView: DismissTargetView? = null
     private var zoneEditorView: ScanRegionOverlayView? = null
 
@@ -117,8 +123,21 @@ class OverlayService : Service() {
     private var ignoreScreenEventsUntilMs = 0L
     private var lastPostRenderFingerprint: ByteArray? = null
     private var lastScreenWords: Set<String> = emptySet()
+    private var lastAllItems: List<FuriganaItem> = emptyList()
     private var lastRenderedItems: List<FuriganaItem> = emptyList()
     private var lastTranslatedBlocks: List<TranslatedBlock> = emptyList()
+    private var lastEnScanCompletedMs = 0L
+    private var enConsecutiveEmptyScans = 0
+    private var bubbleAnchorCenterX = 0f
+    private var bubbleAnchorCenterY = 0f
+    private var bubbleDragging = false
+    private var bubbleSnapAnimator: ValueAnimator? = null
+
+    private fun getStatusBarHeightPx(): Int {
+        val resId = resources.getIdentifier("status_bar_height", "dimen", "android")
+        return if (resId > 0) resources.getDimensionPixelSize(resId)
+        else (34 * resources.displayMetrics.density).toInt()
+    }
 
     private fun isDeviceAwakeAndUnlocked(): Boolean {
         val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager
@@ -139,8 +158,9 @@ class OverlayService : Service() {
 
     private fun syncAppFilterVisualState(allowed: Boolean) {
         bubbleView?.setAppDimmed(!allowed)
-        if (!allowed && (lastRenderedItems.isNotEmpty() || lastTranslatedBlocks.isNotEmpty())) {
+        if (!allowed && (lastRenderedItems.isNotEmpty() || lastAllItems.isNotEmpty() || lastTranslatedBlocks.isNotEmpty())) {
             furiganaView?.clearFurigana()
+            lastAllItems = emptyList()
             lastRenderedItems = emptyList()
             lastTranslatedBlocks = emptyList()
             lastPostRenderFingerprint = null
@@ -154,9 +174,11 @@ class OverlayService : Service() {
                 Intent.ACTION_SCREEN_OFF -> {
                     dismissPeekPopup()
                     hideDismissTarget()
+                    clearPeekHitTargets()
                     if (inspectModeEnabled) setInspectMode(false)
                     eventDebounceJob?.cancel()
                     furiganaView?.clearFurigana()
+                    lastAllItems = emptyList()
                     lastRenderedItems = emptyList()
                     lastTranslatedBlocks = emptyList()
                     lastPostRenderFingerprint = null
@@ -243,7 +265,6 @@ class OverlayService : Service() {
             ACTION_SCAN_NOW -> {
                 if (!hasActiveCaptureBackend()) { stopSelf(); return START_NOT_STICKY }
                 if (pausedForOwnUi) setPausedForOwnUi(false)
-                if (inspectModeEnabled) setInspectMode(false)
                 triggerManualScan()
                 return START_NOT_STICKY
             }
@@ -261,6 +282,7 @@ class OverlayService : Service() {
                 if (newEnMode != englishModeEnabled) {
                     englishModeEnabled = newEnMode
                     bubbleView?.setEnglishModeState(englishModeEnabled)
+                    lastAllItems = emptyList()
                     lastRenderedItems = emptyList()
                     lastTranslatedBlocks = emptyList()
                     lastPostRenderFingerprint = null
@@ -291,11 +313,15 @@ class OverlayService : Service() {
                     return START_NOT_STICKY
                 }
 
+                val startPaused = intent.getBooleanExtra(EXTRA_PAUSED, false)
                 startForegroundWithSpecialUseType()
                 captureManager?.release()
                 captureManager = null
                 useAccessibilityCapture = true
                 finishServiceStartup()
+                if (startPaused) {
+                    setPausedForOwnUi(true)
+                }
                 return START_NOT_STICKY
             }
             ACTION_START -> {
@@ -402,13 +428,26 @@ class OverlayService : Service() {
             onItemTapped = { item, anchor -> showPeekPopup(item, anchor) }
             onEmptySpaceTapped = {
                 dismissPeekPopup()
-                setInspectMode(false)
+            }
+            onPeekTargetsLaidOut = { targets ->
+                syncPeekHitTargets(targets)
             }
         }
+        val a11yService = if (useAccessibilityCapture) FuriLensAccessibilityService.instance else null
+        var overlayType = WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+        var hostWm: WindowManager = windowManager
+        if (a11yService != null) {
+            val a11yWm = a11yService.getSystemService(Context.WINDOW_SERVICE) as? WindowManager
+            if (a11yWm != null) {
+                hostWm = a11yWm
+                overlayType = WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY
+            }
+        }
+
         val fParams = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT,
             WindowManager.LayoutParams.MATCH_PARENT,
-            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            overlayType,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                 WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
                 WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
@@ -416,95 +455,207 @@ class OverlayService : Service() {
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.START
+            alpha = 1.0f
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                 layoutInDisplayCutoutMode =
                     WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
             }
         }
-        windowManager.addView(fView, fParams)
+        try {
+            hostWm.addView(fView, fParams)
+            furiganaWindowManager = hostWm
+        } catch (_: Exception) {
+            fParams.type = WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+            windowManager.addView(fView, fParams)
+            furiganaWindowManager = windowManager
+        }
         furiganaView = fView
         furiganaParams = fParams
 
         val density = resources.displayMetrics.density
-        val bParams = WindowManager.LayoutParams(
-            WindowManager.LayoutParams.WRAP_CONTENT,
-            WindowManager.LayoutParams.WRAP_CONTENT,
+        val screenW = resources.displayMetrics.widthPixels
+        val screenH = resources.displayMetrics.heightPixels
+        val statusBarPx = getStatusBarHeightPx()
+        lateinit var bView: FloatingBubbleView
+        lateinit var bParams: WindowManager.LayoutParams
+
+        bView = FloatingBubbleView(
+            context = this,
+            onScanClicked = {
+                triggerManualScan()
+            },
+            onClearLongPressed = {
+                dismissPeekPopup()
+                clearPeekHitTargets()
+                if (inspectModeEnabled) setInspectMode(false)
+                furiganaView?.clearFurigana()
+                lastAllItems = emptyList()
+                lastRenderedItems = emptyList()
+                lastTranslatedBlocks = emptyList()
+                lastPostRenderFingerprint = null
+            },
+            onAutoToggled = { toggleAutoScan() },
+            onPeekToggled = { setInspectMode(!inspectModeEnabled) },
+            onEnglishToggled = { toggleEnglishMode() },
+            onDragStart = {
+                bubbleDragging = true
+                bubbleSnapAnimator?.cancel()
+                showDismissTarget()
+            },
+            onDragBy = { dx, dy, rawX, rawY ->
+                val curScreenW = resources.displayMetrics.widthPixels
+                val curScreenH = resources.displayMetrics.heightPixels
+                bubbleAnchorCenterX += dx
+                bubbleAnchorCenterY += dy
+                val collapsed = bView.getCollapsedBounds(bubbleAnchorCenterX, bubbleAnchorCenterY, curScreenW, curScreenH)
+                bubbleAnchorCenterX = collapsed.windowLeft + collapsed.centerLocalX
+                bubbleAnchorCenterY = collapsed.windowTop + collapsed.centerLocalY
+                bParams.width = collapsed.windowWidth
+                bParams.height = collapsed.windowHeight
+                bParams.x = collapsed.windowLeft
+                bParams.y = collapsed.windowTop
+                bView.setAnchorCenter(bubbleAnchorCenterX, bubbleAnchorCenterY, curScreenW, curScreenH)
+                try { windowManager.updateViewLayout(bView, bParams) } catch (_: Exception) {}
+                dismissTargetView?.setHighlighted(isInDismissDropZone(rawX, rawY))
+            },
+            onDragEnd = { rawX, rawY ->
+                bubbleDragging = false
+                val shouldClose = isInDismissDropZone(rawX, rawY)
+                hideDismissTarget()
+                if (shouldClose) {
+                    clearPeekHitTargets()
+                    isRunning = false
+                    activeInstance = null
+                    onStateChangedListener?.invoke()
+                    stopSelf()
+                } else {
+                    if (OverlayPrefs.isBubbleEdgeDockEnabled(this)) {
+                        snapBubbleToNearestEdge()
+                    }
+                    if (inspectModeEnabled) {
+                        syncPeekHitTargets(furiganaView?.getPlacedPeekTargets() ?: emptyList())
+                    }
+                }
+            },
+            onRequestWindowRelayout = { winX, winY, winW, winH ->
+                if (bubbleParams != null && bubbleView != null) {
+                    bParams.x = winX
+                    bParams.y = winY
+                    bParams.width = winW
+                    bParams.height = winH
+                    try { windowManager.updateViewLayout(bView, bParams) } catch (_: Exception) {}
+                }
+            }
+        )
+
+        bView.setScreenMetrics(screenW, screenH, statusBarPx)
+        bView.applyAppearancePrefs(
+            showScan = OverlayPrefs.isShowScanPill(this),
+            showAuto = OverlayPrefs.isShowAutoBadge(this),
+            showPeek = OverlayPrefs.isShowPeekBadge(this),
+            showEnglish = OverlayPrefs.isShowEnglishBadge(this),
+            scale = OverlayPrefs.getBubbleScale(this)
+        )
+        val rawInitX = (screenW - 36f * density).coerceAtLeast(24f * density)
+        val rawInitY = screenH * 0.42f
+        val initBounds = bView.getCollapsedBounds(rawInitX, rawInitY, screenW, screenH)
+        bubbleAnchorCenterX = initBounds.windowLeft + initBounds.centerLocalX
+        bubbleAnchorCenterY = initBounds.windowTop + initBounds.centerLocalY
+
+        bParams = WindowManager.LayoutParams(
+            initBounds.windowWidth,
+            initBounds.windowHeight,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                 WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.START
-            x = (14 * density).toInt()
-            y = (resources.displayMetrics.heightPixels * 0.40f).toInt()
+            x = initBounds.windowLeft
+            y = initBounds.windowTop
         }
 
-        val bView = FloatingBubbleView(
-            context = this,
-            onScanClicked = {
-                if (inspectModeEnabled) setInspectMode(false)
-                triggerManualScan()
-            },
-            onClearLongPressed = {
-                dismissPeekPopup()
-                if (inspectModeEnabled) setInspectMode(false)
-                furiganaView?.clearFurigana()
-                lastRenderedItems = emptyList()
-                lastTranslatedBlocks = emptyList()
-                lastPostRenderFingerprint = null
-                Toast.makeText(this, "Overlay cleared", Toast.LENGTH_SHORT).show()
-            },
-            onAutoToggled = { toggleAutoScan() },
-            onPeekToggled = { setInspectMode(!inspectModeEnabled) },
-            onEnglishToggled = { toggleEnglishMode() },
-            onDragStart = { showDismissTarget() },
-            onDragBy = { dx, dy, rawX, rawY ->
-                val params = bubbleParams ?: return@FloatingBubbleView
-                val view = bubbleView ?: return@FloatingBubbleView
-                val maxX = (resources.displayMetrics.widthPixels - view.width).coerceAtLeast(0)
-                val maxY = (resources.displayMetrics.heightPixels - view.height).coerceAtLeast(0)
-                params.x = (params.x + dx).coerceIn(0, maxX)
-                params.y = (params.y + dy).coerceIn(0, maxY)
-                try { windowManager.updateViewLayout(view, params) } catch (_: Exception) {}
-                dismissTargetView?.setHighlighted(isInDismissDropZone(rawX, rawY))
-            },
-            onDragEnd = { rawX, rawY ->
-                val shouldClose = isInDismissDropZone(rawX, rawY)
-                hideDismissTarget()
-                if (shouldClose) {
-                    isRunning = false
-                    activeInstance = null
-                    onStateChangedListener?.invoke()
-                    Toast.makeText(this, "FuriLens overlay closed", Toast.LENGTH_SHORT).show()
-                    stopSelf()
-                }
-            }
-        )
-        bView.applyAppearancePrefs(
-            showAuto = OverlayPrefs.isShowAutoBadge(this),
-            showPeek = OverlayPrefs.isShowPeekBadge(this),
-            showEnglish = OverlayPrefs.isShowEnglishBadge(this),
-            compact = OverlayPrefs.isCompactBubbleEnabled(this)
-        )
+        bView.setAnchorCenter(bubbleAnchorCenterX, bubbleAnchorCenterY, screenW, screenH)
         windowManager.addView(bView, bParams)
         bubbleView = bView
         bubbleParams = bParams
     }
 
+    private fun snapBubbleToNearestEdge() {
+        val view = bubbleView ?: return
+        val params = bubbleParams ?: return
+        val screenW = resources.displayMetrics.widthPixels
+        val screenH = resources.displayMetrics.heightPixels
+        val dockRight = bubbleAnchorCenterX >= screenW / 2f
+        val pad = 8f * resources.displayMetrics.density
+        val targetCollapsed = view.getCollapsedBounds(
+            cx = if (dockRight) screenW - pad else pad,
+            cy = bubbleAnchorCenterY,
+            widthPx = screenW,
+            heightPx = screenH
+        )
+        val targetCenterX = targetCollapsed.windowLeft + targetCollapsed.centerLocalX
+
+        bubbleSnapAnimator?.cancel()
+        val startCenterX = bubbleAnchorCenterX
+        bubbleSnapAnimator = ValueAnimator.ofFloat(startCenterX, targetCenterX).apply {
+            duration = 180L
+            interpolator = DecelerateInterpolator()
+            addUpdateListener { anim ->
+                val cx = anim.animatedValue as Float
+                val bounds = view.getCollapsedBounds(cx, bubbleAnchorCenterY, screenW, screenH)
+                bubbleAnchorCenterX = bounds.windowLeft + bounds.centerLocalX
+                bubbleAnchorCenterY = bounds.windowTop + bounds.centerLocalY
+                params.width = bounds.windowWidth
+                params.height = bounds.windowHeight
+                params.x = bounds.windowLeft
+                params.y = bounds.windowTop
+                view.setAnchorCenter(bubbleAnchorCenterX, bubbleAnchorCenterY, screenW, screenH)
+                try { windowManager.updateViewLayout(view, params) } catch (_: Exception) {}
+            }
+            doOnEnd {
+                val bounds = view.getCollapsedBounds(targetCenterX, bubbleAnchorCenterY, screenW, screenH)
+                bubbleAnchorCenterX = bounds.windowLeft + bounds.centerLocalX
+                bubbleAnchorCenterY = bounds.windowTop + bounds.centerLocalY
+                params.width = bounds.windowWidth
+                params.height = bounds.windowHeight
+                params.x = bounds.windowLeft
+                params.y = bounds.windowTop
+                view.setAnchorCenter(bubbleAnchorCenterX, bubbleAnchorCenterY, screenW, screenH)
+                try { windowManager.updateViewLayout(view, params) } catch (_: Exception) {}
+            }
+            start()
+        }
+    }
+
     private fun applyBubblePrefsAndClamp() {
         val view = bubbleView ?: return
         val params = bubbleParams ?: return
+        val screenW = resources.displayMetrics.widthPixels
+        val screenH = resources.displayMetrics.heightPixels
+        val topInset = getStatusBarHeightPx()
+        view.setScreenMetrics(screenW, screenH, topInset)
         view.applyAppearancePrefs(
+            showScan = OverlayPrefs.isShowScanPill(this),
             showAuto = OverlayPrefs.isShowAutoBadge(this),
             showPeek = OverlayPrefs.isShowPeekBadge(this),
             showEnglish = OverlayPrefs.isShowEnglishBadge(this),
-            compact = OverlayPrefs.isCompactBubbleEnabled(this)
+            scale = OverlayPrefs.getBubbleScale(this)
         )
-        val maxX = (resources.displayMetrics.widthPixels - view.width).coerceAtLeast(0)
-        val maxY = (resources.displayMetrics.heightPixels - view.height).coerceAtLeast(0)
-        params.x = params.x.coerceIn(0, maxX)
-        params.y = params.y.coerceIn(0, maxY)
-        try { windowManager.updateViewLayout(view, params) } catch (_: Exception) {}
+        val bounds = view.getCollapsedBounds(bubbleAnchorCenterX, bubbleAnchorCenterY, screenW, screenH)
+        bubbleAnchorCenterX = bounds.windowLeft + bounds.centerLocalX
+        bubbleAnchorCenterY = bounds.windowTop + bounds.centerLocalY
+        if (OverlayPrefs.isBubbleEdgeDockEnabled(this)) {
+            snapBubbleToNearestEdge()
+        } else {
+            view.collapseIfExpanded()
+            params.width = bounds.windowWidth
+            params.height = bounds.windowHeight
+            params.x = bounds.windowLeft
+            params.y = bounds.windowTop
+            view.setAnchorCenter(bubbleAnchorCenterX, bubbleAnchorCenterY, screenW, screenH)
+            try { windowManager.updateViewLayout(view, params) } catch (_: Exception) {}
+        }
     }
 
     private fun showDismissTarget() {
@@ -551,31 +702,123 @@ class OverlayService : Service() {
         }
     }
 
+    private fun clearPeekHitTargets() {
+        peekTargetsHiddenForCapture = false
+        for ((v, _) in peekHitTargets) {
+            try { windowManager.removeView(v) } catch (_: Exception) {}
+        }
+        peekHitTargets.clear()
+    }
+
+    private fun setPeekHitTargetsVisibility(vis: Int) {
+        peekTargetsHiddenForCapture = (vis != View.VISIBLE)
+        for ((v, _) in peekHitTargets) {
+            if (v.visibility != vis) v.visibility = vis
+        }
+    }
+
+    private fun syncPeekHitTargets(rawTargets: List<Pair<FuriganaItem, RectF>>) {
+        if (!inspectModeEnabled || pausedForOwnUi || rawTargets.isEmpty()) {
+            clearPeekHitTargets()
+            return
+        }
+        if (peekTargetsHiddenForCapture) return
+
+        val density = resources.displayMetrics.density
+        val bubbleRect = bubbleParams?.let { bp ->
+            val bw = bubbleView?.width ?: 0
+            val bh = bubbleView?.height ?: 0
+            if (bw > 0 && bh > 0) {
+                val pad = 4f * density
+                RectF(bp.x - pad, bp.y - pad, bp.x + bw + pad, bp.y + bh + pad)
+            } else null
+        }
+
+        val maxTargets = 32
+        val filtered = rawTargets.filter { (_, rect) ->
+            rect.width() >= 4f && rect.height() >= 4f &&
+                (bubbleRect == null || !RectF.intersects(rect, bubbleRect))
+        }.take(maxTargets)
+
+        while (peekHitTargets.size > filtered.size) {
+            val last = peekHitTargets.removeAt(peekHitTargets.lastIndex)
+            try { windowManager.removeView(last.first) } catch (_: Exception) {}
+        }
+
+        for (idx in filtered.indices) {
+            val (item, rect) = filtered[idx]
+            val x = rect.left.toInt().coerceAtLeast(0)
+            val y = rect.top.toInt().coerceAtLeast(0)
+            val w = rect.width().toInt().coerceAtLeast(1)
+            val h = rect.height().toInt().coerceAtLeast(1)
+
+            if (idx < peekHitTargets.size) {
+                val (v, lp) = peekHitTargets[idx]
+                if (lp.x != x || lp.y != y || lp.width != w || lp.height != h) {
+                    lp.x = x
+                    lp.y = y
+                    lp.width = w
+                    lp.height = h
+                    try { windowManager.updateViewLayout(v, lp) } catch (_: Exception) {}
+                }
+                v.visibility = View.VISIBLE
+                v.setOnClickListener { showPeekPopup(item, rect) }
+            } else {
+                val lp = WindowManager.LayoutParams(
+                    w,
+                    h,
+                    WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                        WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                        WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+                    PixelFormat.TRANSLUCENT
+                ).apply {
+                    gravity = Gravity.TOP or Gravity.START
+                    this.x = x
+                    this.y = y
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                        layoutInDisplayCutoutMode =
+                            WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+                    }
+                }
+                val v = View(this).apply {
+                    isClickable = true
+                    isFocusable = false
+                    setOnClickListener { showPeekPopup(item, rect) }
+                }
+                try {
+                    windowManager.addView(v, lp)
+                    peekHitTargets.add(v to lp)
+                } catch (_: Exception) {}
+            }
+        }
+    }
+
     private fun setInspectMode(enabled: Boolean) {
         if (enabled && englishModeEnabled) {
             Toast.makeText(this, "Tap EN to return to Furigana mode before using Peek", Toast.LENGTH_SHORT).show()
             return
         }
-        if (enabled && lastRenderedItems.isEmpty()) {
+        if (enabled && lastRenderedItems.isEmpty() && lastAllItems.isEmpty()) {
             Toast.makeText(this, "Tap あ to scan kanji first, then tap PEEK", Toast.LENGTH_SHORT).show()
             return
         }
         inspectModeEnabled = enabled
         bubbleView?.setPeekState(enabled)
         furiganaView?.setInspectMode(enabled)
-        captureManager?.setSuppressEvents(enabled)
+        captureManager?.setSuppressEvents(peekPopupView != null)
 
         val fView = furiganaView
-        val fParams = furiganaParams
-        if (fView != null && fParams != null) {
+        if (fView != null) {
             if (enabled) {
-                fParams.flags = fParams.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
-                Toast.makeText(this, "Peek Mode: tap any kanji for English & audio", Toast.LENGTH_SHORT).show()
+                if (lastAllItems.isNotEmpty()) {
+                    fView.setFuriganaItems(lastAllItems)
+                }
             } else {
                 dismissPeekPopup()
-                fParams.flags = fParams.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+                clearPeekHitTargets()
+                fView.setFuriganaItems(lastRenderedItems)
             }
-            try { windowManager.updateViewLayout(fView, fParams) } catch (_: Exception) {}
         }
     }
 
@@ -585,11 +828,63 @@ class OverlayService : Service() {
 
         serviceScope.launch(Dispatchers.IO) {
             OfflineDictionary.ensureLoaded(this@OverlayService)
+            val db = VocabDatabase.getInstance(this@OverlayService)
             val dict = OfflineDictionary.lookup(lookupWord, item.kanji, item.fullReading)
             val jlpt = OfflineDictionary.lookupJlptLevel(lookupWord)
-            val mastered = VocabDatabase.getInstance(this@OverlayService).isWordMastered(lookupWord)
+            val mastered = db.isWordMastered(lookupWord)
             val shownReading = VocabDatabase.getCachedCustomReading(lookupWord)
-                ?: dict.reading.ifBlank { item.fullReading }
+                ?: item.fullReading.ifBlank { dict.reading }
+
+            val isSingleKanji = lookupWord.length == 1 && FuriganaAligner.isKanji(lookupWord[0])
+            val singleReadings = if (isSingleKanji) OfflineDictionary.lookupKanjiReadings(lookupWord) else null
+            val altWordReadings = if (!isSingleKanji) {
+                OfflineDictionary.lookupAlternateWordReadings(lookupWord, shownReading)
+            } else {
+                emptyList()
+            }
+
+            val pages = mutableListOf(
+                PeekEntryPage(
+                    word = lookupWord,
+                    reading = shownReading,
+                    english = dict.english,
+                    jlptLevel = jlpt,
+                    isMastered = mastered,
+                    isStandaloneKanji = false,
+                    onReadings = singleReadings?.onReadings ?: emptyList(),
+                    kunReadings = singleReadings?.kunReadings ?: emptyList(),
+                    altWordReadings = altWordReadings
+                )
+            )
+
+            val distinctKanji = lookupWord.filter { FuriganaAligner.isKanji(it) }.toList().distinct()
+            if (distinctKanji.size >= 2) {
+                for (ch in distinctKanji) {
+                    val chStr = ch.toString()
+                    val kEntry = OfflineDictionary.lookupKanjiEntry(chStr)
+                    val chReadings = OfflineDictionary.lookupKanjiReadings(chStr)
+                    val wEntry = if (kEntry == null) OfflineDictionary.lookupWordEntry(chStr) else null
+                    val kReading = VocabDatabase.getCachedCustomReading(chStr)
+                        ?: kEntry?.reading?.ifBlank { null }
+                        ?: wEntry?.reading.orEmpty()
+                    val kEnglish = kEntry?.english?.ifBlank { null }
+                        ?: wEntry?.english.orEmpty()
+                    val kJlpt = OfflineDictionary.lookupJlptLevel(chStr)
+                    val kMastered = db.isWordMastered(chStr)
+                    pages.add(
+                        PeekEntryPage(
+                            word = chStr,
+                            reading = kReading,
+                            english = kEnglish,
+                            jlptLevel = kJlpt,
+                            isMastered = kMastered,
+                            isStandaloneKanji = true,
+                            onReadings = chReadings?.onReadings ?: emptyList(),
+                            kunReadings = chReadings?.kunReadings ?: emptyList()
+                        )
+                    )
+                }
+            }
 
             withContext(Dispatchers.Main) {
                 if (!inspectModeEnabled) return@withContext
@@ -608,31 +903,35 @@ class OverlayService : Service() {
                 ).apply {
                     gravity = Gravity.TOP or Gravity.START
                     x = ((screenW - popupW) / 2).coerceAtLeast(0)
-                    val preferTop = (anchorRect.top - 190 * density).toInt()
+                    val preferTop = (anchorRect.top - 220 * density).toInt()
                     val preferBelow = (item.bounds.bottom + 14 * density).toInt()
                     y = if (anchorRect.top > screenH * 0.45f) {
                         preferTop.coerceAtLeast((48 * density).toInt())
                     } else {
-                        preferBelow.coerceAtMost((screenH - 220 * density).toInt().coerceAtLeast(48))
+                        preferBelow.coerceAtMost((screenH - 250 * density).toInt().coerceAtLeast(48))
                     }
                 }
 
                 val popup = PeekPopupView(
                     context = this@OverlayService,
-                    word = lookupWord,
-                    reading = shownReading,
-                    english = dict.english,
-                    jlptLevel = jlpt,
-                    isMastered = mastered,
+                    pagesInput = pages,
                     onSpeak = { speakJapanese(it) },
                     onToggleMastered = { w, isLearned ->
                         serviceScope.launch(Dispatchers.IO) {
                             VocabDatabase.getInstance(this@OverlayService).setMastered(w, isLearned)
-                            if (isLearned && OverlayPrefs.isHideMasteredEnabled(this@OverlayService)) {
-                                withContext(Dispatchers.Main) {
-                                    lastRenderedItems = lastRenderedItems.filterNot {
-                                        it.baseWord == w || it.kanji == w
-                                    }
+                            withContext(Dispatchers.Main) {
+                                lastAllItems = lastAllItems.map { cur ->
+                                    if (cur.baseWord == w || cur.kanji == w) cur.copy(isMastered = isLearned) else cur
+                                }
+                                val hideMasteredNow = OverlayPrefs.isHideMasteredEnabled(this@OverlayService)
+                                lastRenderedItems = if (hideMasteredNow) {
+                                    lastAllItems.filterNot { it.isMastered }
+                                } else {
+                                    lastAllItems
+                                }
+                                if (inspectModeEnabled) {
+                                    furiganaView?.setFuriganaItems(lastAllItems)
+                                } else {
                                     furiganaView?.setFuriganaItems(lastRenderedItems)
                                 }
                             }
@@ -644,7 +943,6 @@ class OverlayService : Service() {
                             withContext(Dispatchers.Main) {
                                 Toast.makeText(this@OverlayService, "Saved 「$w」 → $newReading", Toast.LENGTH_SHORT).show()
                                 dismissPeekPopup()
-                                setInspectMode(false)
                                 triggerManualScan()
                             }
                         }
@@ -670,7 +968,6 @@ class OverlayService : Service() {
                     },
                     onDismiss = {
                         dismissPeekPopup()
-                        setInspectMode(false)
                     }
                 )
 
@@ -682,9 +979,15 @@ class OverlayService : Service() {
     }
 
     private fun dismissPeekPopup() {
+        val hadPopup = peekPopupView != null
         peekPopupView?.let { try { windowManager.removeView(it) } catch (_: Exception) {} }
         peekPopupView = null
         peekPopupParams = null
+        captureManager?.setSuppressEvents(false)
+        if (hadPopup && inspectModeEnabled) {
+            // Re-sync hit targets after closing popup cleanly
+            syncPeekHitTargets(furiganaView?.getPlacedPeekTargets() ?: emptyList())
+        }
     }
 
     private fun openFocusZoneEditor() {
@@ -727,9 +1030,11 @@ class OverlayService : Service() {
         val vis = if (paused) View.GONE else View.VISIBLE
         if (paused) {
             dismissPeekPopup()
+            clearPeekHitTargets()
             if (inspectModeEnabled) setInspectMode(false)
             eventDebounceJob?.cancel()
             furiganaView?.clearFurigana()
+            lastAllItems = emptyList()
             lastRenderedItems = emptyList()
             lastTranslatedBlocks = emptyList()
             lastPostRenderFingerprint = null
@@ -765,12 +1070,16 @@ class OverlayService : Service() {
         OverlayPrefs.setEnglishOverlayMode(this, englishModeEnabled)
         bubbleView?.setEnglishModeState(englishModeEnabled)
         if (englishModeEnabled && inspectModeEnabled) {
+            clearPeekHitTargets()
             setInspectMode(false)
         }
         furiganaView?.clearFurigana()
+        lastAllItems = emptyList()
         lastRenderedItems = emptyList()
         lastTranslatedBlocks = emptyList()
         lastPostRenderFingerprint = null
+        lastEnScanCompletedMs = 0L
+        enConsecutiveEmptyScans = 0
 
         if (englishModeEnabled) {
             serviceScope.launch {
@@ -801,7 +1110,6 @@ class OverlayService : Service() {
                 }
             }
         } else {
-            Toast.makeText(this, "Switched back to Furigana mode", Toast.LENGTH_SHORT).show()
             triggerManualScan()
         }
     }
@@ -858,7 +1166,7 @@ class OverlayService : Service() {
     }
 
     private fun onScreenChangeEvent() {
-        if (!autoScanEnabled || pausedForOwnUi || !isDeviceAwakeAndUnlocked() || inspectModeEnabled || zoneEditorView != null) return
+        if (!autoScanEnabled || pausedForOwnUi || !isDeviceAwakeAndUnlocked() || peekPopupView != null || zoneEditorView != null) return
         if (SystemClock.uptimeMillis() < ignoreScreenEventsUntilMs) return
         val allowed = isCurrentAppAllowedForAutoScan()
         syncAppFilterVisualState(allowed)
@@ -867,7 +1175,11 @@ class OverlayService : Service() {
         if (firstPendingChangeMs == 0L) firstPendingChangeMs = now
 
         val elapsedSinceFirst = now - firstPendingChangeMs
-        val debounceMs = if (elapsedSinceFirst >= 600L) 20L else 180L
+        val debounceMs = when {
+            englishModeEnabled -> 550L
+            elapsedSinceFirst >= 600L -> 20L
+            else -> 180L
+        }
 
         eventDebounceJob?.cancel()
         eventDebounceJob = serviceScope.launch {
@@ -878,26 +1190,40 @@ class OverlayService : Service() {
     }
 
     private suspend fun performAutoTick() {
-        if (pausedForOwnUi || !isDeviceAwakeAndUnlocked() || inspectModeEnabled || zoneEditorView != null) return
+        if (pausedForOwnUi || !isDeviceAwakeAndUnlocked() || peekPopupView != null || zoneEditorView != null) return
         val allowed = isCurrentAppAllowedForAutoScan()
         syncAppFilterVisualState(allowed)
         if (!allowed) return
         if (!hasActiveCaptureBackend() || scanMutex.isLocked) return
+
+        if (englishModeEnabled) {
+            val sinceLastEn = SystemClock.uptimeMillis() - lastEnScanCompletedMs
+            if (lastEnScanCompletedMs != 0L && sinceLastEn < 2800L) return
+        }
 
         val peekFrame = captureFrameFromActiveBackend() ?: return
         val peekFp = withContext(Dispatchers.Default) {
             ScreenCaptureManager.computeFingerprint(peekFrame.bitmap)
         }
 
-        if (!ScreenCaptureManager.hasSignificantChange(lastPostRenderFingerprint, peekFp)) {
+        val changed = if (englishModeEnabled) {
+            ScreenCaptureManager.hasSignificantChange(
+                prev = lastPostRenderFingerprint,
+                curr = peekFp,
+                globalThreshold = 15.0f,
+                tileThreshold = 20.0f
+            )
+        } else {
+            ScreenCaptureManager.hasSignificantChange(lastPostRenderFingerprint, peekFp)
+        }
+        if (!changed) {
             peekFrame.bitmap.recycle()
             return
         }
 
-        // In Accessibility Furigana mode we can reuse peekFrame directly via excludeRects.
-        // In EN Cover mode, our opaque cards cover the Japanese text underneath, so we must
-        // briefly hide furiganaView in performScan() to capture the unobstructed game frame!
-        if (useAccessibilityCapture && !englishModeEnabled) {
+        // In Accessibility Furigana mode (without Peek borders or EN cards), reuse peekFrame directly.
+        // In EN Cover or Peek mode, hide overlay briefly for a crisp unobstructed capture.
+        if (useAccessibilityCapture && !englishModeEnabled && !inspectModeEnabled) {
             performScanWithExistingFrame(peekFrame, isAuto = true)
         } else {
             peekFrame.bitmap.recycle()
@@ -907,7 +1233,7 @@ class OverlayService : Service() {
     }
 
     private suspend fun performScan(isAuto: Boolean) {
-        if (pausedForOwnUi || !isDeviceAwakeAndUnlocked() || inspectModeEnabled || zoneEditorView != null) return
+        if (pausedForOwnUi || !isDeviceAwakeAndUnlocked() || (isAuto && peekPopupView != null) || zoneEditorView != null) return
         if (isAuto) {
             val allowed = isCurrentAppAllowedForAutoScan()
             syncAppFilterVisualState(allowed)
@@ -923,20 +1249,22 @@ class OverlayService : Service() {
         try {
             bubbleView?.setScanningState(true)
 
-            val hideForCleanCapture = !isAuto || englishModeEnabled
+            val hideForCleanCapture = !isAuto || englishModeEnabled || inspectModeEnabled
             val excludeRects = if (!hideForCleanCapture) {
                 furiganaView?.getRenderedPillRects() ?: emptyList()
             } else {
                 captureManager?.setSuppressEvents(true)
                 ignoreScreenEventsUntilMs = SystemClock.uptimeMillis() + 450L
+                setPeekHitTargetsVisibility(View.GONE)
                 furiganaView?.visibility = View.INVISIBLE
-                delay(75)
+                delay(70)
                 emptyList()
             }
 
             val captured = captureFrameFromActiveBackend()
             if (hideForCleanCapture && !pausedForOwnUi) {
                 furiganaView?.visibility = View.VISIBLE
+                setPeekHitTargetsVisibility(View.VISIBLE)
             }
 
             if (captured != null) {
@@ -945,9 +1273,10 @@ class OverlayService : Service() {
                 Toast.makeText(this, "Could not capture screen — try tapping あ again", Toast.LENGTH_SHORT).show()
             }
         } finally {
-            captureManager?.setSuppressEvents(inspectModeEnabled)
+            captureManager?.setSuppressEvents(peekPopupView != null)
             if (!pausedForOwnUi) {
                 furiganaView?.visibility = View.VISIBLE
+                setPeekHitTargetsVisibility(View.VISIBLE)
             }
             bubbleView?.setScanningState(false)
             scanMutex.unlock()
@@ -985,6 +1314,7 @@ class OverlayService : Service() {
             }
         } else null
 
+        var sampledColors: List<Pair<Int, Int>> = emptyList()
         val scanResult = try {
             val prepared = withContext(Dispatchers.Default) {
                 ImageEnhancer.prepareForOcr(
@@ -997,18 +1327,32 @@ class OverlayService : Service() {
                     boostColoredHeaders = colorBoost
                 )
             }
-            try {
+            val analyzed = try {
                 FuriganaEngine.analyzeBitmap(
                     bitmap = prepared.bitmap,
                     scaleX = prepared.scaleX,
                     scaleY = prepared.scaleY,
                     excludeRects = excludeRects,
                     offsetX = prepared.offsetX,
-                    offsetY = prepared.offsetY
+                    offsetY = prepared.offsetY,
+                    ignoreTopPx = getStatusBarHeightPx().toFloat()
                 )
             } finally {
                 if (prepared.ownsBitmap) prepared.bitmap.recycle()
             }
+            if (englishModeEnabled && analyzed.textBlocks.isNotEmpty()) {
+                sampledColors = withContext(Dispatchers.Default) {
+                    analyzed.textBlocks.map { region ->
+                        BackgroundColorSampler.sampleForScreenRect(
+                            bitmap = captured.bitmap,
+                            screenBounds = region.bounds,
+                            scaleX = captured.scaleX,
+                            scaleY = captured.scaleY
+                        )
+                    }
+                }
+            }
+            analyzed
         } catch (_: Exception) {
             null
         } finally {
@@ -1017,34 +1361,64 @@ class OverlayService : Service() {
 
         val shouldUpdateOverlay: Boolean
         if (englishModeEnabled) {
-            val translated = scanResult.textBlocks.mapNotNull { region ->
-                val en = EnglishTranslator.translateToEnglish(region.text)
-                if (en.isBlank()) null else TranslatedBlock(region.text, en, region.bounds)
+            val rawTexts = scanResult.textBlocks.map { it.text }
+            val translatedTexts = EnglishTranslator.translateBatch(rawTexts, this@OverlayService)
+            val translated = scanResult.textBlocks.mapIndexedNotNull { idx, region ->
+                val cleanedOriginal = EnglishCoverStability.cleanOcrNoiseForTranslation(region.text)
+                val en = translatedTexts.getOrElse(idx) { "" }
+                if (en.isBlank() || EnglishCoverStability.isTrivialNoise(cleanedOriginal)) null else {
+                    val (bg, fg) = sampledColors.getOrElse(idx) {
+                        BackgroundColorSampler.DEFAULT_BG_COLOR to BackgroundColorSampler.LIGHT_TEXT_COLOR
+                    }
+                    TranslatedBlock(
+                        originalText = cleanedOriginal,
+                        translatedText = en,
+                        bounds = region.bounds,
+                        bgColor = bg,
+                        textColor = fg,
+                        sourceLineHeightPx = region.sourceLineHeightPx
+                    )
+                }
             }
-            shouldUpdateOverlay = !isAuto || !isSameTranslatedScene(lastTranslatedBlocks, translated)
+            if (translated.isEmpty() && lastTranslatedBlocks.isNotEmpty() && isAuto) {
+                enConsecutiveEmptyScans++
+                shouldUpdateOverlay = enConsecutiveEmptyScans >= 2
+            } else {
+                if (translated.isNotEmpty()) enConsecutiveEmptyScans = 0
+                shouldUpdateOverlay = !isAuto ||
+                    !EnglishCoverStability.isSameTranslatedScene(lastTranslatedBlocks, translated)
+            }
             if (shouldUpdateOverlay) {
                 captureManager?.setSuppressEvents(true)
+                lastAllItems = emptyList()
                 lastRenderedItems = emptyList()
                 lastTranslatedBlocks = translated
                 furiganaView?.setTranslatedBlocks(translated)
+                if (translated.isEmpty()) enConsecutiveEmptyScans = 0
             }
+            lastEnScanCompletedMs = SystemClock.uptimeMillis()
         } else {
             val hideMastered = OverlayPrefs.isHideMasteredEnabled(this@OverlayService)
+            val allWithMastered = scanResult.furiganaItems.map { item ->
+                val learned = VocabDatabase.isWordMasteredCached(item.baseWord) ||
+                    VocabDatabase.isWordMasteredCached(item.kanji)
+                if (learned) item.copy(isMastered = true) else item
+            }
+            lastAllItems = allWithMastered
             val displayItems = if (hideMastered) {
-                scanResult.furiganaItems.filterNot { item ->
-                    VocabDatabase.isWordMasteredCached(item.baseWord) ||
-                        VocabDatabase.isWordMasteredCached(item.kanji)
-                }
+                allWithMastered.filterNot { it.isMastered }
             } else {
-                scanResult.furiganaItems
+                allWithMastered
             }
 
-            shouldUpdateOverlay = !isAuto || !isSameKanjiScene(lastRenderedItems, displayItems)
+            val prevCompare = if (inspectModeEnabled) lastAllItems else lastRenderedItems
+            val currCompare = if (inspectModeEnabled) allWithMastered else displayItems
+            shouldUpdateOverlay = !isAuto || !isSameKanjiScene(prevCompare, currCompare)
             if (shouldUpdateOverlay) {
                 captureManager?.setSuppressEvents(true)
                 lastTranslatedBlocks = emptyList()
                 lastRenderedItems = displayItems
-                furiganaView?.setFuriganaItems(displayItems)
+                furiganaView?.setFuriganaItems(if (inspectModeEnabled) allWithMastered else displayItems)
             }
         }
 
@@ -1086,24 +1460,6 @@ class OverlayService : Service() {
         }
     }
 
-    private fun isSameTranslatedScene(
-        prev: List<TranslatedBlock>,
-        curr: List<TranslatedBlock>
-    ): Boolean {
-        if (prev.size != curr.size) return false
-        if (prev.isEmpty()) return true
-        val tolPx = 48f
-        for (item in curr) {
-            val matched = prev.any { p ->
-                (p.originalText == item.originalText || p.translatedText == item.translatedText) &&
-                    abs(p.bounds.centerX() - item.bounds.centerX()) <= tolPx &&
-                    abs(p.bounds.centerY() - item.bounds.centerY()) <= tolPx
-            }
-            if (!matched) return false
-        }
-        return true
-    }
-
     private fun isSameKanjiScene(prev: List<FuriganaItem>, curr: List<FuriganaItem>): Boolean {
         if (prev.size != curr.size) return false
         if (prev.isEmpty()) return true
@@ -1137,7 +1493,7 @@ class OverlayService : Service() {
                     }
                     val dict = OfflineDictionary.lookup(w.baseForm, w.surface, w.surfaceReading)
                     val customR = VocabDatabase.getCachedCustomReading(w.baseForm)
-                    val reading = customR ?: dict.reading.ifBlank { w.surfaceReading }
+                    val reading = customR ?: w.surfaceReading.ifBlank { dict.reading }
                     Triple(w.baseForm, reading, dict.english)
                 }
                 if (batch.isNotEmpty()) {
@@ -1195,21 +1551,34 @@ class OverlayService : Service() {
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         dismissPeekPopup()
+        clearPeekHitTargets()
         hideDismissTarget()
         closeFocusZoneEditor()
         furiganaView?.clearFurigana()
+        lastAllItems = emptyList()
         lastRenderedItems = emptyList()
         lastTranslatedBlocks = emptyList()
         lastPostRenderFingerprint = null
+        lastEnScanCompletedMs = 0L
+        enConsecutiveEmptyScans = 0
         captureManager?.ensureDisplayReady()
 
         val params = bubbleParams
         val view = bubbleView
         if (params != null && view != null) {
-            val maxX = (resources.displayMetrics.widthPixels - view.width).coerceAtLeast(0)
-            val maxY = (resources.displayMetrics.heightPixels - view.height).coerceAtLeast(0)
-            params.x = params.x.coerceIn(0, maxX)
-            params.y = params.y.coerceIn(0, maxY)
+            val screenW = resources.displayMetrics.widthPixels
+            val screenH = resources.displayMetrics.heightPixels
+            val topInset = getStatusBarHeightPx()
+            view.collapseIfExpanded()
+            view.setScreenMetrics(screenW, screenH, topInset)
+            val bounds = view.getCollapsedBounds(bubbleAnchorCenterX, bubbleAnchorCenterY, screenW, screenH)
+            bubbleAnchorCenterX = bounds.windowLeft + bounds.centerLocalX
+            bubbleAnchorCenterY = bounds.windowTop + bounds.centerLocalY
+            params.width = bounds.windowWidth
+            params.height = bounds.windowHeight
+            params.x = bounds.windowLeft
+            params.y = bounds.windowTop
+            view.setAnchorCenter(bubbleAnchorCenterX, bubbleAnchorCenterY, screenW, screenH)
             try { windowManager.updateViewLayout(view, params) } catch (_: Exception) {}
         }
 
@@ -1233,6 +1602,8 @@ class OverlayService : Service() {
         useAccessibilityCapture = false
         autoScanJob?.cancel()
         eventDebounceJob?.cancel()
+        bubbleSnapAnimator?.cancel()
+        bubbleSnapAnimator = null
         captureManager?.setEventDrivenListener(false, null)
         FuriLensAccessibilityService.onWindowEventCallback = null
         serviceScope.cancel()
@@ -1243,11 +1614,15 @@ class OverlayService : Service() {
         }
 
         dismissPeekPopup()
+        clearPeekHitTargets()
         hideDismissTarget()
         closeFocusZoneEditor()
-        furiganaView?.let { try { windowManager.removeView(it) } catch (_: Exception) {} }
+        furiganaView?.let {
+            try { (furiganaWindowManager ?: windowManager).removeView(it) } catch (_: Exception) {}
+        }
         bubbleView?.let { try { windowManager.removeView(it) } catch (_: Exception) {} }
         furiganaView = null
+        furiganaWindowManager = null
         bubbleView = null
 
         tts?.stop()

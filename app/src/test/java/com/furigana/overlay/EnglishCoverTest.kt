@@ -1,7 +1,9 @@
 package com.furigana.overlay
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class EnglishCoverTest {
@@ -45,6 +47,173 @@ class EnglishCoverTest {
         assertEquals("Next", EnglishTranslator.lookupQuickTranslation("次へ"))
         assertEquals("120 left", EnglishTranslator.lookupQuickTranslation("あと 120"))
         assertEquals("5 turns left", EnglishTranslator.lookupQuickTranslation("残り5ターン"))
+        assertEquals("Pause", EnglishTranslator.lookupQuickTranslation("中断"))
+        assertEquals("Archive", EnglishTranslator.lookupQuickTranslation("アーカイブ"))
+        assertEquals("Outfits", EnglishTranslator.lookupQuickTranslation("衣装設定"))
+        assertEquals("Ranking", EnglishTranslator.lookupQuickTranslation("ランキング"))
+        assertEquals("Retire", EnglishTranslator.lookupQuickTranslation("×リタイア"))
+        assertEquals("Achieve", EnglishTranslator.lookupQuickTranslation("◇アチーブ"))
+        assertEquals("Help", EnglishTranslator.lookupQuickTranslation("へルプ"))
+        assertEquals("Dance", EnglishTranslator.lookupQuickTranslation("ダンス"))
         assertNull(EnglishTranslator.lookupQuickTranslation("未知の文章です"))
+    }
+
+    @Test
+    fun ocrNoiseCleanupStripsIconsAndFixesHeLookalike() {
+        assertEquals("リタイア", EnglishCoverStability.cleanOcrNoiseForTranslation("×リタイア"))
+        assertEquals("アチーブ", EnglishCoverStability.cleanOcrNoiseForTranslation("◇アチーブ"))
+        assertEquals("ヘルプ", EnglishCoverStability.cleanOcrNoiseForTranslation("へルプ"))
+        assertEquals("アーカイブ", EnglishCoverStability.cleanOcrNoiseForTranslation("| アーカイブ •"))
+        assertTrue(EnglishCoverStability.isTrivialNoise("×"))
+        assertTrue(EnglishCoverStability.isTrivialNoise("P"))
+        assertFalse(EnglishCoverStability.isTrivialNoise("次"))
+    }
+
+    @Test
+    fun fuzzyTranslatedSceneMatchingPreventsSingleFlickerRescan() {
+        val prev = listOf(
+            EnglishCoverStability.TranslatedBox("中断", "Pause", 120f, 800f),
+            EnglishCoverStability.TranslatedBox("P手帳", "P-Note", 320f, 800f),
+            EnglishCoverStability.TranslatedBox("ヘルプ", "Help", 520f, 800f),
+            EnglishCoverStability.TranslatedBox("設定", "Settings", 720f, 800f)
+        )
+        // 3 of 4 match even if 1 box flickered slightly -> 75% >= 65% -> treated as same stable scene
+        val minorFlicker = listOf(
+            EnglishCoverStability.TranslatedBox("中断", "Pause", 124f, 802f),
+            EnglishCoverStability.TranslatedBox("P手帳", "P-Note", 322f, 799f),
+            EnglishCoverStability.TranslatedBox("ヘルプ", "Help", 518f, 801f),
+            EnglishCoverStability.TranslatedBox("アーカイブ", "Archive", 720f, 800f)
+        )
+        assertTrue(EnglishCoverStability.isSameScene(prev, minorFlicker))
+
+        // Completely new dialogue/lyrics -> false -> updates overlay immediately
+        val changed = listOf(
+            EnglishCoverStability.TranslatedBox("行く先が正しいかどうかも", "Whether the destination is right", 360f, 300f),
+            EnglishCoverStability.TranslatedBox("何も知らない", "Knowing nothing", 360f, 400f)
+        )
+        assertFalse(EnglishCoverStability.isSameScene(prev, changed))
+    }
+
+    @Test
+    fun splitLineByHorizontalGapsSeparatesRowButtonsWithoutSplittingSentences() {
+        // Simulates a single OCR line containing 3 spaced menu buttons on the same Y row:
+        // [アーカイブ]    [衣装設定]    [ランキング]
+        val charH = 26f
+        val symBoxes = listOf(
+            BoxRegion("ア", 40f, 900f, 62f, 926f),
+            BoxRegion("ー", 63f, 900f, 84f, 926f),
+            BoxRegion("カ", 85f, 900f, 108f, 926f),
+            BoxRegion("イ", 109f, 900f, 130f, 926f),
+            BoxRegion("ブ", 131f, 900f, 154f, 926f),
+            // 96px gap (> 1.15 * 26) -> new button!
+            BoxRegion("衣", 250f, 900f, 274f, 926f),
+            BoxRegion("装", 275f, 900f, 299f, 926f),
+            BoxRegion("設", 300f, 900f, 324f, 926f),
+            BoxRegion("定", 325f, 900f, 349f, 926f),
+            // 111px gap -> new button!
+            BoxRegion("ラ", 460f, 900f, 482f, 926f),
+            BoxRegion("ン", 483f, 900f, 505f, 926f),
+            BoxRegion("キ", 506f, 900f, 528f, 926f),
+            BoxRegion("ン", 529f, 900f, 551f, 926f),
+            BoxRegion("グ", 552f, 900f, 574f, 926f)
+        )
+
+        val split = FuriganaEngine.splitLineByHorizontalGaps(symBoxes)
+        assertEquals(listOf("アーカイブ", "衣装設定", "ランキング"), split.map { it.text })
+
+        // mergeTextRegions must keep all 3 spaced buttons separate on that row
+        val merged = FuriganaEngine.mergeTextRegions(split)
+        assertEquals(listOf("アーカイブ", "衣装設定", "ランキング"), merged.map { it.text })
+
+        // Continuous lyric line stays as 1 whole region
+        val lyricSyms = "行く先が正しいかどうかも".mapIndexed { idx, ch ->
+            val l = 100f + idx * (charH + 2f)
+            BoxRegion(ch.toString(), l, 300f, l + charH, 326f)
+        }
+        val lyricSplit = FuriganaEngine.splitLineByHorizontalGaps(lyricSyms)
+        assertEquals(listOf("行く先が正しいかどうかも"), lyricSplit.map { it.text })
+    }
+
+    @Test
+    fun backgroundColorSamplerPicksMedianOpaqueBgAndHighContrastInk() {
+        // Light cream card pixels with 2 dark text stroke outliers -> picks opaque cream + dark text
+        val lightSamples = IntArray(24) { 0xFFFDFBF6.toInt() }.also {
+            it[3] = 0xFF111111.toInt()
+            it[17] = 0xFF222222.toInt()
+        }
+        val (lightBg, lightFg) = BackgroundColorSampler.sampleFromRgbPixels(lightSamples)
+        assertEquals(0xFFFDFBF6.toInt(), lightBg)
+        assertEquals(BackgroundColorSampler.DARK_TEXT_COLOR, lightFg)
+
+        // Dark burgundy lyrics backdrop with bright highlight outliers -> picks opaque burgundy + white text
+        val darkSamples = IntArray(24) { 0xFF3A181D.toInt() }.also {
+            it[5] = 0xFFFFFFFF.toInt()
+            it[19] = 0xFFE5E5E5.toInt()
+        }
+        val (darkBg, darkFg) = BackgroundColorSampler.sampleFromRgbPixels(darkSamples)
+        assertEquals(0xFF3A181D.toInt(), darkBg)
+        assertEquals(BackgroundColorSampler.LIGHT_TEXT_COLOR, darkFg)
+    }
+
+    @Test
+    fun googleGtxJsonParserExtractsMultilineAndEscapedTranslations() {
+        val sampleJson = """
+            [
+              [
+                ["Whether the destination is right\n", "行く先が正しいかどうかも", null, null, 1],
+                ["I didn't know \"anything\" now", "何も知らないんだ今", null, null, 1]
+              ],
+              null,
+              "ja"
+            ]
+        """.trimIndent()
+        val parsed = EnglishTranslator.parseGoogleGtxResponse(sampleJson)
+        assertEquals(
+            "Whether the destination is right\nI didn't know \"anything\" now",
+            parsed
+        )
+        assertNull(EnglishTranslator.parseGoogleGtxResponse("{}"))
+    }
+
+    @Test
+    fun gakumasCardOverridesAndLineHeightPreservedAcrossMultiLineMerge() {
+        assertEquals("Interaction", EnglishTranslator.lookupQuickTranslation("ふれあい"))
+        assertEquals("Happy Time", EnglishTranslator.lookupQuickTranslation("幸せな時間"))
+        assertEquals("Eye Contact Basics", EnglishTranslator.lookupQuickTranslation("目線の基本"))
+
+        // Multi-line dialogue box merges bounding box vertically (~105px tall total),
+        // while sourceLineHeightPx stays at the single line's font height (~45px),
+        // so English cover text renders sized to the original font, NOT gigantic 105px box height.
+        val raw = listOf(
+            BoxRegion("プロデュース", left = 100f, top = 200f, right = 420f, bottom = 245f),
+            BoxRegion("完了です", left = 120f, top = 260f, right = 400f, bottom = 305f)
+        )
+        val merged = FuriganaEngine.mergeTextRegions(raw)
+        assertEquals(1, merged.size)
+        assertEquals(45f, merged[0].lineHeightPx, 0.1f)
+    }
+
+    @Test
+    fun busy3dBackgroundFallsBackToSumiCharcoalAndCapitalizesTranslations() {
+        val noisyScene = IntArray(24) { idx ->
+            when (idx % 3) {
+                0 -> 0xFFF3B79F.toInt() // character skin tone
+                1 -> 0xFF3E6899.toInt() // sky blue
+                else -> 0xFF282018.toInt() // dark jacket shadow
+            }
+        }
+        val (bg, fg) = BackgroundColorSampler.sampleFromRgbPixels(noisyScene)
+        assertEquals(BackgroundColorSampler.DEFAULT_BG_COLOR, bg)
+        assertEquals(BackgroundColorSampler.LIGHT_TEXT_COLOR, fg)
+
+        assertEquals("Nothing is certain", EnglishTranslator.normalizeEnglishCapitalization("nothing is certain"))
+        assertEquals("Degenerate culture", EnglishTranslator.normalizeEnglishCapitalization("degenerate culture"))
+        assertEquals("PLv 10", EnglishTranslator.normalizeEnglishCapitalization("PLv 10"))
+
+        assertEquals("Gacha", EnglishTranslator.lookupQuickTranslation("ガシャ"))
+        assertEquals("Gifts", EnglishTranslator.lookupQuickTranslation("プレゼント"))
+        assertEquals("Bond Lv", EnglishTranslator.lookupQuickTranslation("親愛度"))
+        assertEquals("Producing", EnglishTranslator.lookupQuickTranslation("プロデュース中"))
+        assertEquals("Pass", EnglishTranslator.lookupQuickTranslation("パス"))
     }
 }

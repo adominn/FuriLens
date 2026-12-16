@@ -46,7 +46,9 @@ data class DashboardSummary(
     val uniqueKanjiSeenToday: Int = 0,
     val newUniqueKanjiToday: Int = 0,
     val weeklyUniqueKanji: List<DayActivity> = emptyList(),
-    val weeklyNewDiscovered: List<DayActivity> = emptyList()
+    val weeklyNewDiscovered: List<DayActivity> = emptyList(),
+    val weeklyLearnedKanji: List<DayActivity> = emptyList(),
+    val weeklyNewKanji: List<DayActivity> = emptyList()
 )
 
 data class QuizHistoryEntry(
@@ -73,7 +75,8 @@ internal data class DashboardStatRow(
     val seenCount: Int,
     val firstSeenAt: Long,
     val lastSeenAt: Long,
-    val mastered: Boolean
+    val mastered: Boolean,
+    val masteredAt: Long = 0L
 )
 
 internal data class DashboardRollup(
@@ -87,7 +90,9 @@ internal data class DashboardRollup(
     val newUniqueKanjiToday: Int,
     val weeklyWordsSeen: List<DayActivity>,
     val weeklyUniqueKanji: List<DayActivity>,
-    val weeklyNewDiscovered: List<DayActivity>
+    val weeklyNewDiscovered: List<DayActivity>,
+    val weeklyLearnedKanji: List<DayActivity> = emptyList(),
+    val weeklyNewKanji: List<DayActivity> = emptyList()
 )
 
 enum class VocabFilter { ALL, LEARNING, MASTERED }
@@ -111,6 +116,7 @@ class VocabDatabase private constructor(context: Context) :
                 first_seen_at INTEGER NOT NULL,
                 last_seen_at INTEGER NOT NULL,
                 mastered INTEGER NOT NULL DEFAULT 0,
+                mastered_at INTEGER NOT NULL DEFAULT 0,
                 quiz_correct_streak INTEGER NOT NULL DEFAULT 0,
                 quiz_wrong_count INTEGER NOT NULL DEFAULT 0
             )
@@ -176,6 +182,18 @@ class VocabDatabase private constructor(context: Context) :
             safeAddColumn(db, TABLE_VOCAB, "quiz_correct_streak", "INTEGER NOT NULL DEFAULT 0")
             safeAddColumn(db, TABLE_VOCAB, "quiz_wrong_count", "INTEGER NOT NULL DEFAULT 0")
             createQuizHistoryTable(db)
+        }
+        if (oldVersion < 4) {
+            safeAddColumn(db, TABLE_VOCAB, "mastered_at", "INTEGER NOT NULL DEFAULT 0")
+        }
+        if (oldVersion < 5) {
+            db.execSQL(
+                """
+                UPDATE $TABLE_VOCAB
+                SET mastered_at = CASE WHEN last_seen_at > 0 THEN last_seen_at ELSE first_seen_at END
+                WHERE mastered = 1 AND mastered_at = 0
+                """.trimIndent()
+            )
         }
     }
 
@@ -308,7 +326,7 @@ class VocabDatabase private constructor(context: Context) :
 
         db.query(
             TABLE_VOCAB,
-            arrayOf("word", "seen_count", "first_seen_at", "last_seen_at", "mastered"),
+            arrayOf("word", "seen_count", "first_seen_at", "last_seen_at", "mastered", "mastered_at"),
             null, null, null, null, null
         ).use { c ->
             while (c.moveToNext()) {
@@ -319,7 +337,8 @@ class VocabDatabase private constructor(context: Context) :
                         seenCount = c.getInt(1),
                         firstSeenAt = c.getLong(2),
                         lastSeenAt = c.getLong(3),
-                        mastered = c.getInt(4) != 0
+                        mastered = c.getInt(4) != 0,
+                        masteredAt = c.getLong(5)
                     )
                 )
                 OfflineDictionary.lookupJlptLevel(word)?.let { lvl ->
@@ -377,7 +396,9 @@ class VocabDatabase private constructor(context: Context) :
             uniqueKanjiSeenToday = rollup.uniqueKanjiSeenToday,
             newUniqueKanjiToday = rollup.newUniqueKanjiToday,
             weeklyUniqueKanji = rollup.weeklyUniqueKanji,
-            weeklyNewDiscovered = rollup.weeklyNewDiscovered
+            weeklyNewDiscovered = rollup.weeklyNewDiscovered,
+            weeklyLearnedKanji = rollup.weeklyLearnedKanji,
+            weeklyNewKanji = rollup.weeklyNewKanji
         )
     }
 
@@ -404,6 +425,11 @@ class VocabDatabase private constructor(context: Context) :
             db.update(TABLE_VOCAB, cv, "word = ?", arrayOf(word))
             newStreak
         }
+    }
+
+    fun resetQuizCorrectStreaks(): Int {
+        val cv = ContentValues().apply { put("quiz_correct_streak", 0) }
+        return writableDatabase.update(TABLE_VOCAB, cv, "quiz_correct_streak > 0", null)
     }
 
     fun saveQuizHistory(
@@ -488,21 +514,35 @@ class VocabDatabase private constructor(context: Context) :
         writableDatabase.delete(TABLE_QUIZ_HISTORY, null, null)
     }
 
-    fun setMastered(word: String, mastered: Boolean) {
-        val cv = ContentValues().apply { put("mastered", if (mastered) 1 else 0) }
+    fun setMastered(word: String, mastered: Boolean, nowMs: Long = System.currentTimeMillis()) {
+        val cv = ContentValues().apply {
+            put("mastered", if (mastered) 1 else 0)
+            put("mastered_at", if (mastered) nowMs else 0L)
+        }
         writableDatabase.update(TABLE_VOCAB, cv, "word = ?", arrayOf(word))
         if (mastered) masteredWordsCache.add(word) else masteredWordsCache.remove(word)
     }
 
     fun markWordsMasteredBatch(words: Collection<String>) {
+        setWordsMasteredBatch(words, mastered = true)
+    }
+
+    fun setWordsMasteredBatch(
+        words: Collection<String>,
+        mastered: Boolean,
+        nowMs: Long = System.currentTimeMillis()
+    ) {
         if (words.isEmpty()) return
         val db = writableDatabase
         db.beginTransaction()
         try {
-            val cv = ContentValues().apply { put("mastered", 1) }
+            val cv = ContentValues().apply {
+                put("mastered", if (mastered) 1 else 0)
+                put("mastered_at", if (mastered) nowMs else 0L)
+            }
             for (w in words) {
                 db.update(TABLE_VOCAB, cv, "word = ?", arrayOf(w))
-                masteredWordsCache.add(w)
+                if (mastered) masteredWordsCache.add(w) else masteredWordsCache.remove(w)
             }
             db.setTransactionSuccessful()
         } finally {
@@ -686,7 +726,7 @@ class VocabDatabase private constructor(context: Context) :
 
     companion object {
         private const val DB_NAME = "furilens_vocab.db"
-        private const val DB_VERSION = 3
+        private const val DB_VERSION = 5
         private const val TABLE_VOCAB = "vocab_entries"
         private const val TABLE_CUSTOM_READINGS = "custom_readings"
         private const val TABLE_QUIZ_HISTORY = "quiz_history"
@@ -706,6 +746,8 @@ class VocabDatabase private constructor(context: Context) :
             val bucketStarts = LongArray(7) { idx -> startOfTodayMs - (6 - idx) * dayMs }
             val wordsSeenBuckets = IntArray(7)
             val newDiscoveredBuckets = IntArray(7)
+            val newKanjiBuckets = IntArray(7)
+            val learnedKanjiBuckets = IntArray(7)
             val uniqueKanjiBuckets = Array(7) { HashSet<Char>() }
 
             var totalWords = 0
@@ -716,6 +758,7 @@ class VocabDatabase private constructor(context: Context) :
             val allUniqueKanji = HashSet<Char>()
             val uniqueKanjiToday = HashSet<Char>()
             val kanjiEarliestFirstSeen = HashMap<Char, Long>()
+            val kanjiEarliestMastered = HashMap<Char, Long>()
 
             for (row in rows) {
                 totalWords++
@@ -733,6 +776,12 @@ class VocabDatabase private constructor(context: Context) :
                     val prevEarliest = kanjiEarliestFirstSeen[ch]
                     if (prevEarliest == null || row.firstSeenAt < prevEarliest) {
                         kanjiEarliestFirstSeen[ch] = row.firstSeenAt
+                    }
+                    if (row.mastered && row.masteredAt > 0L) {
+                        val prevMastered = kanjiEarliestMastered[ch]
+                        if (prevMastered == null || row.masteredAt < prevMastered) {
+                            kanjiEarliestMastered[ch] = row.masteredAt
+                        }
                     }
                 }
 
@@ -753,6 +802,17 @@ class VocabDatabase private constructor(context: Context) :
             var newUniqueKanjiToday = 0
             for (earliest in kanjiEarliestFirstSeen.values) {
                 if (earliest >= startOfTodayMs) newUniqueKanjiToday++
+                if (earliest >= bucketStarts[0]) {
+                    val idx = ((earliest - bucketStarts[0]) / dayMs).toInt().coerceIn(0, 6)
+                    newKanjiBuckets[idx]++
+                }
+            }
+
+            for (earliestMastered in kanjiEarliestMastered.values) {
+                if (earliestMastered >= bucketStarts[0]) {
+                    val idx = ((earliestMastered - bucketStarts[0]) / dayMs).toInt().coerceIn(0, 6)
+                    learnedKanjiBuckets[idx]++
+                }
             }
 
             val weeklyWordsSeen = (0 until 7).map { idx ->
@@ -763,6 +823,12 @@ class VocabDatabase private constructor(context: Context) :
             }
             val weeklyNewDiscovered = (0 until 7).map { idx ->
                 DayActivity(dayFormatter.format(java.util.Date(bucketStarts[idx])), newDiscoveredBuckets[idx], idx == 6)
+            }
+            val weeklyLearnedKanji = (0 until 7).map { idx ->
+                DayActivity(dayFormatter.format(java.util.Date(bucketStarts[idx])), learnedKanjiBuckets[idx], idx == 6)
+            }
+            val weeklyNewKanji = (0 until 7).map { idx ->
+                DayActivity(dayFormatter.format(java.util.Date(bucketStarts[idx])), newKanjiBuckets[idx], idx == 6)
             }
 
             return DashboardRollup(
@@ -776,7 +842,9 @@ class VocabDatabase private constructor(context: Context) :
                 newUniqueKanjiToday = newUniqueKanjiToday,
                 weeklyWordsSeen = weeklyWordsSeen,
                 weeklyUniqueKanji = weeklyUniqueKanji,
-                weeklyNewDiscovered = weeklyNewDiscovered
+                weeklyNewDiscovered = weeklyNewDiscovered,
+                weeklyLearnedKanji = weeklyLearnedKanji,
+                weeklyNewKanji = weeklyNewKanji
             )
         }
 

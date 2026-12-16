@@ -1,0 +1,275 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SCR-02: Library &amp; JLPT Chart — FuriLens UI/UX v1</title>
+  <link rel="stylesheet" href="../css/tokens.css">
+  <link rel="stylesheet" href="../css/base.css">
+  <link rel="stylesheet" href="../css/components.css">
+</head>
+<body>
+  <div class="doc-shell">
+    <header class="doc-topbar">
+      <div class="doc-topbar-inner">
+        <a href="../index.html" class="brand-mark">
+          <span class="brand-icon">あ</span>
+          <span>FuriLens UI/UX <span style="color:var(--text-muted);font-weight:500">v1 Reference</span></span>
+        </a>
+        <nav class="doc-nav">
+          <a href="../index.html">Overview</a>
+          <a href="dashboard.html">Home</a>
+          <a href="vocab.html" class="active">Library</a>
+          <a href="quiz.html">Quiz</a>
+          <a href="settings.html">Settings</a>
+          <a href="overlay-bubble.html">Bubble &amp; Peek</a>
+          <button type="button" class="btn btn-secondary btn-sm" data-theme-toggle>Theme: Sumi Dark</button>
+        </nav>
+      </div>
+    </header>
+
+    <main class="doc-main">
+      <div class="preview-stage">
+        <div class="phone-frame">
+          <div class="android-statusbar">
+            <span>14:50</span>
+            <span>5G+ · 89%</span>
+          </div>
+
+          <div class="phone-scroll">
+            <div class="app-header">
+              <div>
+                <div class="app-title">Library</div>
+                <div class="app-subtitle num">3,258 words · 3,092 learning · 166 learned</div>
+              </div>
+              <button type="button" class="btn btn-secondary btn-sm" data-open-packs>⋮ Tools</button>
+            </div>
+
+            <!-- Word List / JLPT Chart Segmented Control -->
+            <div class="segmented-control two">
+              <button type="button" class="seg-btn active" data-lib-mode="list">Word List</button>
+              <button type="button" class="seg-btn" data-lib-mode="chart">JLPT Chart</button>
+            </div>
+
+            <!-- PANE 1: WORD LIST -->
+            <div data-lib-pane="list" style="display:flex;flex-direction:column;gap:10px">
+              <div class="search-row">
+                <input type="search" class="search-input" placeholder="Search kanji, kana, romaji, EN..." aria-label="Search vocabulary">
+                <button type="button" class="filter-btn" data-open-filters>Filter (1) ▾</button>
+              </div>
+
+              <!-- Only active filter summary shows here (saves ~140dp vertical space) -->
+              <div class="chip-row">
+                <span class="pill-badge cyan">Recent ▾</span>
+                <span class="pill-badge">All Status</span>
+                <span class="pill-badge">All JLPT</span>
+              </div>
+
+              <div class="m3-card-tight">
+                <div class="row-item">
+                  <div style="flex:1;min-width:0">
+                    <div class="flex items-center gap-2 wrap">
+                      <span class="jp" style="font-size:18px;font-weight:700">音</span>
+                      <span class="reading-chip jp">おと</span>
+                      <span class="jlpt-tag">N4</span>
+                    </div>
+                    <div class="jp" style="font-size:11.5px;color:var(--accent-primary);margin-top:3px">On: おん、いん · Kun: おと、ね</div>
+                    <div style="font-size:12px;color:var(--text-secondary);margin-top:2px">sound; noise; (musical) note</div>
+                    <div class="sentence-quote jp">「<mark>音</mark>を大きくしてみてください」</div>
+                    <div class="flex items-center gap-2" style="margin-top:6px">
+                      <span class="srs-pill">SRS Stage 3 · Review in 3d</span>
+                      <button type="button" class="anki-btn" data-anki-btn>+ Anki</button>
+                    </div>
+                  </div>
+                  <div class="flex-col items-center gap-1">
+                    <button type="button" class="know-btn" data-know-toggle>Learning</button>
+                    <span class="num" style="font-size:10.5px;color:var(--text-muted)">×31</span>
+                  </div>
+                </div>
+
+                <div class="row-item">
+                  <div style="flex:1;min-width:0">
+                    <div class="flex items-center gap-2 wrap">
+                      <span class="jp" style="font-size:18px;font-weight:700">実力</span>
+                      <span class="reading-chip jp">じつりょく</span>
+                      <span class="jlpt-tag">N3</span>
+                    </div>
+                    <div style="font-size:12px;color:var(--text-secondary);margin-top:3px">merit; efficiency; real ability</div>
+                  </div>
+                  <div class="flex-col items-center gap-1">
+                    <button type="button" class="know-btn is-learned" data-know-toggle>✓ Learned</button>
+                    <span class="num" style="font-size:10.5px;color:var(--text-muted)">×18</span>
+                  </div>
+                </div>
+
+                <div class="row-item">
+                  <div style="flex:1;min-width:0">
+                    <div class="flex items-center gap-2 wrap">
+                      <span class="jp" style="font-size:18px;font-weight:700">張</span>
+                      <span class="reading-chip jp">ちょう</span>
+                      <span class="jlpt-tag">N2</span>
+                    </div>
+                    <div class="jp" style="font-size:11.5px;color:var(--accent-primary);margin-top:3px">On: ちょう · Kun: は.る、-は.り、-ば.り</div>
+                    <div style="font-size:12px;color:var(--text-secondary);margin-top:2px">stretch; spread; bowstring counter</div>
+                  </div>
+                  <div class="flex-col items-center gap-1">
+                    <button type="button" class="know-btn" data-know-toggle>Learning</button>
+                    <span class="num" style="font-size:10.5px;color:var(--text-muted)">×12</span>
+                  </div>
+                </div>
+
+                <div class="row-item">
+                  <div style="flex:1;min-width:0">
+                    <div class="flex items-center gap-2 wrap">
+                      <span class="jp" style="font-size:18px;font-weight:700">料</span>
+                      <span class="reading-chip jp">りょう</span>
+                      <span class="jlpt-tag">N4</span>
+                    </div>
+                    <div class="jp" style="font-size:11.5px;color:var(--accent-primary);margin-top:3px">Also: はやし</div>
+                    <div style="font-size:12px;color:var(--text-secondary);margin-top:2px">fee; charge; rate; materials</div>
+                    <div class="sentence-quote jp">「<mark>授業料</mark>を払うのが大変です」</div>
+                    <div class="flex items-center gap-2" style="margin-top:6px">
+                      <span class="srs-pill due">SRS Stage 2 · Due today</span>
+                      <button type="button" class="anki-btn" data-anki-btn>+ Anki</button>
+                    </div>
+                  </div>
+                  <div class="flex-col items-center gap-1">
+                    <button type="button" class="know-btn" data-know-toggle>Learning</button>
+                    <span class="num" style="font-size:10.5px;color:var(--text-muted)">×23</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- PANE 2: JLPT CHART -->
+            <div data-lib-pane="chart" style="display:none;flex-direction:column;gap:10px">
+              <div class="chip-row" data-chip-group>
+                <button type="button" class="m3-chip selected">N5 · 79</button>
+                <button type="button" class="m3-chip">N4 · 166</button>
+                <button type="button" class="m3-chip">N3 · 367</button>
+                <button type="button" class="m3-chip">N2 · 367</button>
+              </div>
+
+              <div class="m3-card" style="padding:10px 12px">
+                <div class="flex justify-between items-center" style="font-size:12px;font-weight:600">
+                  <span>N5 Progress · 73 / 79 found (18 learned)</span>
+                  <span style="color:var(--text-muted);font-size:11px">Tap/hold to select</span>
+                </div>
+                <div style="height:5px;background:var(--bg-canvas);border-radius:999px;margin-top:6px;overflow:hidden">
+                  <div style="width:92%;height:100%;background:var(--semantic-learned);border-radius:999px"></div>
+                </div>
+              </div>
+
+              <!-- Multi-select action bar (shows when tiles selected) -->
+              <div class="m3-card" data-chart-select-bar style="display:none;flex-direction:column;gap:8px;border-color:var(--accent-primary)">
+                <div class="flex justify-between items-center">
+                  <strong data-chart-select-count style="color:var(--accent-primary);font-size:13px">0 kanji selected</strong>
+                  <button type="button" class="btn btn-secondary btn-sm" data-chart-clear-select>Cancel</button>
+                </div>
+                <button type="button" class="btn btn-primary btn-sm" data-chart-clear-select>Mark Learned ✓</button>
+              </div>
+
+              <div class="kanji-grid">
+                <div class="kanji-tile learned" data-kanji-tile><span class="kanji-char jp">一</span><span class="kanji-sub jp">いち</span></div>
+                <div class="kanji-tile found" data-kanji-tile><span class="kanji-char jp">人</span><span class="kanji-sub jp">じん</span></div>
+                <div class="kanji-tile found" data-kanji-tile><span class="kanji-char jp">十</span><span class="kanji-sub jp">じゅう</span></div>
+                <div class="kanji-tile found" data-kanji-tile><span class="kanji-char jp">二</span><span class="kanji-sub jp">に</span></div>
+                <div class="kanji-tile learned" data-kanji-tile><span class="kanji-char jp">九</span><span class="kanji-sub jp">きゅう</span></div>
+                <div class="kanji-tile found" data-kanji-tile><span class="kanji-char jp">入</span><span class="kanji-sub jp">にゅう</span></div>
+                <div class="kanji-tile locked" data-kanji-tile><span class="kanji-char jp">八</span><span class="kanji-sub">Locked</span></div>
+                <div class="kanji-tile locked" data-kanji-tile><span class="kanji-char jp">七</span><span class="kanji-sub">Locked</span></div>
+                <div class="kanji-tile found" data-kanji-tile><span class="kanji-char jp">大</span><span class="kanji-sub jp">だい</span></div>
+                <div class="kanji-tile found" data-kanji-tile><span class="kanji-char jp">三</span><span class="kanji-sub jp">さん</span></div>
+                <div class="kanji-tile learned" data-kanji-tile><span class="kanji-char jp">日</span><span class="kanji-sub jp">にち</span></div>
+                <div class="kanji-tile found" data-kanji-tile><span class="kanji-char jp">子</span><span class="kanji-sub jp">し</span></div>
+                <div class="kanji-tile found" data-kanji-tile><span class="kanji-char jp">下</span><span class="kanji-sub jp">か</span></div>
+                <div class="kanji-tile found" data-kanji-tile><span class="kanji-char jp">小</span><span class="kanji-sub jp">しょう</span></div>
+                <div class="kanji-tile found" data-kanji-tile><span class="kanji-char jp">山</span><span class="kanji-sub jp">さん</span></div>
+              </div>
+            </div>
+          </div>
+
+          <nav class="android-bottom-nav">
+            <a href="dashboard.html" class="nav-dest"><span class="nav-pill">⌂</span><span>Home</span></a>
+            <a href="vocab.html" class="nav-dest active"><span class="nav-pill">▤</span><span>Library</span></a>
+            <a href="quiz.html" class="nav-dest"><span class="nav-pill">◎</span><span>Quiz</span></a>
+            <a href="settings.html" class="nav-dest"><span class="nav-pill">⚙</span><span>Settings</span></a>
+          </nav>
+
+          <!-- Filter Modal Bottom Sheet -->
+          <div class="sheet-backdrop" data-filter-sheet>
+            <div class="bottom-sheet">
+              <div class="sheet-handle"></div>
+              <div class="flex justify-between items-center">
+                <strong style="font-size:15px">Filter &amp; Sort Words</strong>
+                <button type="button" class="btn btn-secondary btn-sm" data-close-filters>Done</button>
+              </div>
+              <div>
+                <div class="pref-group-title" style="margin-bottom:6px">Status</div>
+                <div class="chip-row" data-chip-group>
+                  <button type="button" class="m3-chip selected">All</button>
+                  <button type="button" class="m3-chip">Learning</button>
+                  <button type="button" class="m3-chip">Learned</button>
+                </div>
+              </div>
+              <div>
+                <div class="pref-group-title" style="margin-bottom:6px">JLPT Level</div>
+                <div class="chip-row" data-chip-group>
+                  <button type="button" class="m3-chip selected">All</button>
+                  <button type="button" class="m3-chip">N5</button>
+                  <button type="button" class="m3-chip">N4</button>
+                  <button type="button" class="m3-chip">N3</button>
+                  <button type="button" class="m3-chip">N2</button>
+                  <button type="button" class="m3-chip">N1</button>
+                </div>
+              </div>
+              <div>
+                <div class="pref-group-title" style="margin-bottom:6px">Sort By</div>
+                <div class="chip-row" data-chip-group>
+                  <button type="button" class="m3-chip selected">Recent</button>
+                  <button type="button" class="m3-chip">Most Seen</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Community Packs & JSON Backup Sheet -->
+          <div class="sheet-backdrop" data-packs-sheet>
+            <div class="bottom-sheet">
+              <div class="sheet-handle"></div>
+              <div class="flex justify-between items-center">
+                <strong style="font-size:15px">Packs &amp; JSON Backup</strong>
+                <button type="button" class="btn btn-secondary btn-sm" data-close-packs>Done</button>
+              </div>
+              <div class="flex gap-2">
+                <button type="button" class="btn btn-secondary" style="flex:1" data-close-packs>Export Backup</button>
+                <button type="button" class="btn btn-primary" style="flex:1" data-close-packs>Import Pack</button>
+              </div>
+            </div>
+          </div>
+          <div class="phone-toast" data-phone-toast></div>
+        </div>
+
+        <aside class="flex-col gap-3">
+          <div class="panel">
+            <div class="section-label">SCR-02 · Library &amp; Phase 3 Mining</div>
+            <h2 style="font-size:19px;margin-bottom:8px">Context quotes, SRS stage &amp; 1-tap Anki</h2>
+            <p style="color:var(--text-secondary);line-height:1.55">
+              Each vocabulary row now shows its captured in-game sentence quote, spaced-repetition status pill, and a single-tap <strong>+ Anki</strong> export action—while keeping filters collapsed in a native bottom sheet.
+            </p>
+          </div>
+          <div class="panel">
+            <div class="section-label">Try It Here</div>
+            <ul style="margin:0;padding-left:18px;color:var(--text-secondary);display:flex;flex-direction:column;gap:8px">
+              <li>Click <strong>+ Anki</strong> on any row to preview the live AnkiDroid export toast.</li>
+              <li>Click <strong>⋮ Tools</strong> to open the Reading Packs &amp; JSON Backup sheet, or <strong>Filter (1) ▾</strong> for the filter sheet.</li>
+              <li>Switch to <strong>JLPT Chart</strong> and click unlocked tiles to preview the batch multi-select bar.</li>
+            </ul>
+          </div>
+        </aside>
+      </div>
+    </main>
+  </div>
+  <script src="../js/ui.js"></script>
+</body>
+</html>

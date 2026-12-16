@@ -135,6 +135,18 @@ class FuriganaAlignerTest {
                 "Expected N5 kanji to have non-blank readings",
                 n5List.all { it.second.isNotBlank() && it.third.isNotBlank() }
             )
+
+            // Verify everyday defaults beat rare affix/suffix senses in words table
+            fun defaultReading(w: String): String? {
+                return conn.prepareStatement("SELECT reading FROM words WHERE word = ?").use { ps ->
+                    ps.setString(1, w)
+                    ps.executeQuery().use { rs -> if (rs.next()) rs.getString(1) else null }
+                }
+            }
+            assertEquals("ひと", defaultReading("人"))
+            assertEquals("まえ", defaultReading("前"))
+            assertEquals("へた", defaultReading("下手"))
+            assertEquals("ほか", defaultReading("他"))
         }
     }
 }

@@ -2,12 +2,12 @@ package com.furigana.overlay
 
 import android.content.Context
 import android.graphics.Canvas
-import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.Typeface
 import android.util.AttributeSet
 import android.view.View
+import androidx.core.content.ContextCompat
 import kotlin.math.max
 
 /**
@@ -22,35 +22,35 @@ class WeeklyActivityChartView @JvmOverloads constructor(
     private var days: List<DayActivity> = emptyList()
 
     private val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#1B2436")
+        color = ContextCompat.getColor(context, R.color.surface_elevated)
         style = Paint.Style.FILL
     }
 
     private val barPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#2B4C7E")
+        color = ContextCompat.getColor(context, R.color.chart_bar_words_muted)
         style = Paint.Style.FILL
     }
 
     private val todayBarPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#38BDF8")
+        color = ContextCompat.getColor(context, R.color.accent_cyan)
         style = Paint.Style.FILL
     }
 
     private val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#94A3B8")
+        color = ContextCompat.getColor(context, R.color.text_muted)
         textSize = 11f * density
         textAlign = Paint.Align.CENTER
     }
 
     private val todayLabelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#38BDF8")
+        color = ContextCompat.getColor(context, R.color.accent_cyan)
         textSize = 11f * density
         typeface = Typeface.DEFAULT_BOLD
         textAlign = Paint.Align.CENTER
     }
 
     private val countPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#CBD5E1")
+        color = ContextCompat.getColor(context, R.color.text_secondary)
         textSize = 10f * density
         textAlign = Paint.Align.CENTER
     }

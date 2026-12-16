@@ -14,13 +14,79 @@ data class DictEntry(
     val english: String
 )
 
+data class KanjiReadings(
+    val onReadings: List<String>,
+    val kunReadings: List<String>
+) {
+    val totalCount: Int get() = onReadings.size + kunReadings.size
+}
+
 data class JlptKanjiInfo(
     val kanji: String,
     val level: String,
     val strokes: Int,
     val reading: String,
-    val english: String
+    val english: String,
+    val onReadings: List<String> = emptyList(),
+    val kunReadings: List<String> = emptyList()
 )
+
+/**
+ * Pure JVM-testable reading formatting & normalization helpers (no Android runtime dependencies).
+ */
+internal object KanjiReadingFormatter {
+    fun splitReadingList(raw: String): List<String> {
+        if (raw.isBlank()) return emptyList()
+        return raw.split('、', ',')
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+    }
+
+    fun normalizeReadingForCompare(reading: String): String {
+        val hira = FuriganaAligner.katakanaToHiragana(reading.trim())
+        if (hira.isEmpty()) return ""
+        val sb = StringBuilder(hira.length)
+        for (ch in hira) {
+            if (ch != '.' && ch != '-') {
+                sb.append(ch)
+            }
+        }
+        return sb.toString()
+    }
+
+    fun formatKanjiReadingsSummary(
+        onReadings: List<String>,
+        kunReadings: List<String>,
+        primaryReading: String = "",
+        showEvenIfOnlyPrimary: Boolean = false,
+        maxOn: Int = 5,
+        maxKun: Int = 6
+    ): String {
+        if (onReadings.isEmpty() && kunReadings.isEmpty()) return ""
+        val normPrimary = normalizeReadingForCompare(primaryReading)
+        if (!showEvenIfOnlyPrimary) {
+            val total = onReadings.size + kunReadings.size
+            val hasDifferentReading = (onReadings.asSequence() + kunReadings.asSequence())
+                .any { normalizeReadingForCompare(it) != normPrimary }
+            if (total < 2 && !hasDifferentReading) {
+                return ""
+            }
+        }
+
+        val parts = ArrayList<String>(2)
+        if (onReadings.isNotEmpty()) {
+            val shownOn = onReadings.take(maxOn).joinToString("、")
+            val onSuffix = if (onReadings.size > maxOn) "…" else ""
+            parts.add("On: $shownOn$onSuffix")
+        }
+        if (kunReadings.isNotEmpty()) {
+            val shownKun = kunReadings.take(maxKun).joinToString("、")
+            val kunSuffix = if (kunReadings.size > maxKun) "…" else ""
+            parts.add("Kun: $shownKun$kunSuffix")
+        }
+        return parts.joinToString("  ·  ")
+    }
+}
 
 /**
  * Low-memory, instant-startup offline Japanese dictionary backed by a pre-indexed
@@ -33,10 +99,15 @@ object OfflineDictionary {
 
     private const val TAG = "FuriLensDict"
     private const val ASSET_DB_NAME = "furilens_dict.db"
-    private const val OLD_LOCAL_DB_NAME = "furilens_dict_v1.db"
-    private const val LOCAL_DB_NAME = "furilens_dict_v2.db"
+    private val LEGACY_LOCAL_DB_NAMES = listOf(
+        "furilens_dict_v1.db",
+        "furilens_dict_v2.db",
+        "furilens_dict_v3.db"
+    )
+    private const val LOCAL_DB_NAME = "furilens_dict_v4.db"
 
     private val MISSING_ENTRY = DictEntry("", "")
+    private val MISSING_KANJI_READINGS = KanjiReadings(emptyList(), emptyList())
     private const val MISSING_STR = ""
 
     @Volatile
@@ -44,8 +115,11 @@ object OfflineDictionary {
     private val loadLock = Any()
 
     private val wordCache = LruCache<String, DictEntry>(2_048)
+    private val wordSenseCache = LruCache<String, DictEntry>(2_048)
     private val nameCache = LruCache<String, DictEntry>(1_024)
     private val kanjiCache = LruCache<String, DictEntry>(1_024)
+    private val kanjiReadingsCache = LruCache<String, KanjiReadings>(1_024)
+    private val wordAltReadingsCache = LruCache<String, List<String>>(1_024)
     private val jlptCache = LruCache<String, String>(2_048)
     private val jlptChartCache = LinkedHashMap<String, List<JlptKanjiInfo>>()
 
@@ -58,9 +132,11 @@ object OfflineDictionary {
         synchronized(loadLock) {
             if (isLoaded) return@synchronized
             try {
-                val oldFile = File(appContext.filesDir, OLD_LOCAL_DB_NAME)
-                if (oldFile.exists()) {
-                    oldFile.delete()
+                for (legacyName in LEGACY_LOCAL_DB_NAMES) {
+                    val oldFile = File(appContext.filesDir, legacyName)
+                    if (oldFile.exists()) {
+                        oldFile.delete()
+                    }
                 }
                 val outFile = File(appContext.filesDir, LOCAL_DB_NAME)
                 if (!outFile.exists() || outFile.length() < 1_000_000L) {
@@ -112,6 +188,28 @@ object OfflineDictionary {
 
     fun lookupWordEntry(word: String): DictEntry? = queryThreeCol("words", "word", word, wordCache)
 
+    fun lookupWordSense(word: String, reading: String): DictEntry? {
+        val cleanReading = FuriganaAligner.katakanaToHiragana(reading.trim())
+        if (word.isBlank() || cleanReading.isBlank()) return null
+        val cacheKey = "$word\u0000$cleanReading"
+        val cached = wordSenseCache.get(cacheKey)
+        if (cached != null) return if (cached === MISSING_ENTRY) null else cached
+
+        val database = db ?: return null
+        val found = try {
+            database.rawQuery(
+                "SELECT english FROM word_senses WHERE word = ? AND reading = ? LIMIT 1",
+                arrayOf(word, cleanReading)
+            ).use { c ->
+                if (c.moveToFirst()) DictEntry(cleanReading, c.getString(0)) else null
+            }
+        } catch (_: Exception) {
+            null
+        }
+        wordSenseCache.put(cacheKey, found ?: MISSING_ENTRY)
+        return found
+    }
+
     fun lookupNameEntry(word: String): DictEntry? = queryThreeCol("names", "word", word, nameCache)
 
     fun lookupKanjiEntry(ch: String): DictEntry? = queryThreeCol("kanji", "ch", ch, kanjiCache)
@@ -154,6 +252,102 @@ object OfflineDictionary {
         return found
     }
 
+    fun splitReadingList(raw: String): List<String> =
+        KanjiReadingFormatter.splitReadingList(raw)
+
+    fun normalizeReadingForCompare(reading: String): String =
+        KanjiReadingFormatter.normalizeReadingForCompare(reading)
+
+    fun lookupKanjiReadings(ch: String): KanjiReadings? {
+        if (ch.length != 1) return null
+        val cached = kanjiReadingsCache.get(ch)
+        if (cached != null) return if (cached === MISSING_KANJI_READINGS) null else cached
+
+        val database = db ?: return null
+        val found = try {
+            database.rawQuery(
+                "SELECT COALESCE(on_readings, ''), COALESCE(kun_readings, '') FROM kanji WHERE ch = ? LIMIT 1",
+                arrayOf(ch)
+            ).use { c ->
+                if (c.moveToFirst()) {
+                    val onList = splitReadingList(c.getString(0))
+                    val kunList = splitReadingList(c.getString(1))
+                    if (onList.isEmpty() && kunList.isEmpty()) null else KanjiReadings(onList, kunList)
+                } else {
+                    null
+                }
+            }
+        } catch (_: Exception) {
+            null
+        }
+        kanjiReadingsCache.put(ch, found ?: MISSING_KANJI_READINGS)
+        return found
+    }
+
+    fun lookupAlternateWordReadings(word: String, primaryReading: String): List<String> {
+        if (word.isBlank()) return emptyList()
+        val allReadings = wordAltReadingsCache.get(word) ?: run {
+            val database = db ?: return emptyList()
+            val queried = try {
+                database.rawQuery(
+                    "SELECT reading FROM word_senses WHERE word = ?",
+                    arrayOf(word)
+                ).use { c ->
+                    val list = ArrayList<String>(4)
+                    while (c.moveToNext()) {
+                        val r = FuriganaAligner.katakanaToHiragana(c.getString(0).trim())
+                        if (r.isNotEmpty() && r !in list) {
+                            list.add(r)
+                        }
+                    }
+                    list
+                }
+            } catch (_: Exception) {
+                emptyList()
+            }
+            wordAltReadingsCache.put(word, queried)
+            queried
+        }
+
+        val normPrimary = normalizeReadingForCompare(primaryReading)
+        return allReadings
+            .filter { normalizeReadingForCompare(it) != normPrimary }
+            .distinct()
+            .take(4)
+    }
+
+    fun formatKanjiReadingsSummary(
+        onReadings: List<String>,
+        kunReadings: List<String>,
+        primaryReading: String = "",
+        showEvenIfOnlyPrimary: Boolean = false,
+        maxOn: Int = 5,
+        maxKun: Int = 6
+    ): String = KanjiReadingFormatter.formatKanjiReadingsSummary(
+        onReadings = onReadings,
+        kunReadings = kunReadings,
+        primaryReading = primaryReading,
+        showEvenIfOnlyPrimary = showEvenIfOnlyPrimary,
+        maxOn = maxOn,
+        maxKun = maxKun
+    )
+
+    fun formatOtherReadingsLine(word: String, primaryReading: String, maxKun: Int = 6): String {
+        if (word.isBlank()) return ""
+        if (word.length == 1 && FuriganaAligner.isKanji(word[0])) {
+            val kr = lookupKanjiReadings(word) ?: return ""
+            return formatKanjiReadingsSummary(
+                onReadings = kr.onReadings,
+                kunReadings = kr.kunReadings,
+                primaryReading = primaryReading,
+                showEvenIfOnlyPrimary = false,
+                maxKun = maxKun
+            )
+        }
+        val alts = lookupAlternateWordReadings(word, primaryReading)
+        return if (alts.isNotEmpty()) "Also: ${alts.joinToString("、")}" else ""
+    }
+
     fun getJlptKanjiChart(level: String): List<JlptKanjiInfo> {
         synchronized(jlptChartCache) {
             jlptChartCache[level]?.let { return it }
@@ -162,7 +356,8 @@ object OfflineDictionary {
         val list = try {
             database.rawQuery(
                 """
-                SELECT j.ch, j.strokes, COALESCE(k.reading, ''), COALESCE(k.english, '')
+                SELECT j.ch, j.strokes, COALESCE(k.reading, ''), COALESCE(k.english, ''),
+                       COALESCE(k.on_readings, ''), COALESCE(k.kun_readings, '')
                 FROM jlpt_kanji j
                 LEFT JOIN kanji k ON k.ch = j.ch
                 WHERE j.level = ?
@@ -178,7 +373,9 @@ object OfflineDictionary {
                             level = level,
                             strokes = c.getInt(1),
                             reading = c.getString(2),
-                            english = c.getString(3)
+                            english = c.getString(3),
+                            onReadings = splitReadingList(c.getString(4)),
+                            kunReadings = splitReadingList(c.getString(5))
                         )
                     )
                 }
@@ -197,22 +394,54 @@ object OfflineDictionary {
     }
 
     /**
-     * Looks up a word by [baseForm], then [surface] across JMdict -> JMnedict -> KANJIDIC2.
+     * Looks up a word by [baseForm], then [surface] across reading-specific word senses ->
+     * JMdict default -> JMnedict -> KANJIDIC2, preserving contextual readings when provided.
      */
     fun lookup(baseForm: String, surface: String, fallbackReading: String): DictEntry {
-        lookupWordEntry(baseForm)?.let { return it }
-        if (surface != baseForm) {
-            lookupWordEntry(surface)?.let { return it }
+        val cleanFallback = FuriganaAligner.katakanaToHiragana(fallbackReading.trim())
+
+        if (cleanFallback.isNotEmpty()) {
+            lookupWordSense(baseForm, cleanFallback)?.let { return it }
+            if (surface != baseForm) {
+                lookupWordSense(surface, cleanFallback)?.let { return it }
+            }
         }
 
-        lookupNameEntry(baseForm)?.let { return it }
+        lookupWordEntry(baseForm)?.let { entry ->
+            if (cleanFallback.isNotEmpty() && cleanFallback != entry.reading && baseForm.length == 1) {
+                lookupKanjiEntry(baseForm)?.let { kEntry ->
+                    return DictEntry(cleanFallback, kEntry.english)
+                }
+            }
+            val r = cleanFallback.ifEmpty { entry.reading }
+            return DictEntry(r, entry.english)
+        }
         if (surface != baseForm) {
-            lookupNameEntry(surface)?.let { return it }
+            lookupWordEntry(surface)?.let { entry ->
+                if (cleanFallback.isNotEmpty() && cleanFallback != entry.reading && surface.length == 1) {
+                    lookupKanjiEntry(surface)?.let { kEntry ->
+                        return DictEntry(cleanFallback, kEntry.english)
+                    }
+                }
+                val r = cleanFallback.ifEmpty { entry.reading }
+                return DictEntry(r, entry.english)
+            }
+        }
+
+        lookupNameEntry(baseForm)?.let { entry ->
+            val r = cleanFallback.ifEmpty { entry.reading }
+            return DictEntry(r, entry.english)
+        }
+        if (surface != baseForm) {
+            lookupNameEntry(surface)?.let { entry ->
+                val r = cleanFallback.ifEmpty { entry.reading }
+                return DictEntry(r, entry.english)
+            }
         }
 
         if (baseForm.length == 1) {
             lookupKanjiEntry(baseForm)?.let { entry ->
-                val r = fallbackReading.ifBlank { entry.reading }
+                val r = cleanFallback.ifBlank { entry.reading }
                 return DictEntry(r, entry.english)
             }
         }

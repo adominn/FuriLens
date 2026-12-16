@@ -1,0 +1,231 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>FuriLens UI/UX Redesign Reference (v1)</title>
+  <link rel="stylesheet" href="css/tokens.css">
+  <link rel="stylesheet" href="css/base.css">
+  <link rel="stylesheet" href="css/components.css">
+</head>
+<body>
+  <div class="doc-shell">
+    <header class="doc-topbar">
+      <div class="doc-topbar-inner">
+        <a href="index.html" class="brand-mark">
+          <span class="brand-icon">あ</span>
+          <span>FuriLens UI/UX <span style="color:var(--text-muted);font-weight:500">v1 Reference</span></span>
+        </a>
+        <nav class="doc-nav">
+          <a href="index.html" class="active">Overview</a>
+          <a href="screens/dashboard.html">Home</a>
+          <a href="screens/vocab.html">Library</a>
+          <a href="screens/quiz.html">Quiz</a>
+          <a href="screens/settings.html">Settings</a>
+          <a href="screens/overlay-bubble.html">Bubble &amp; Peek</a>
+          <button type="button" class="btn btn-secondary btn-sm" data-theme-toggle>Theme: Sumi Dark</button>
+        </nav>
+      </div>
+    </header>
+
+    <main class="doc-main flex-col gap-4">
+      <!-- Hero Summary -->
+      <section class="panel" style="padding:26px">
+        <div class="flex justify-between items-center wrap gap-3">
+          <div style="max-width:740px">
+            <div class="section-label">Native Android Material 3 Design System · Draft for Approval</div>
+            <h1 style="font-size:28px;font-weight:700;letter-spacing:-0.02em">FuriLens — Sumi Precision Redesign</h1>
+            <p style="color:var(--text-secondary);margin-top:8px;line-height:1.55">
+              Structured redesign of FuriLens’s Android tabs and floating game overlay: replaces Material 3’s default lavender tints with a true neutral Sumi-Ink OLED palette, groups KPIs into hairline-divided matrices, brings Vocabulary and Quiz actions above the fold, and shrinks the in-game overlay bubble into a sleek magnetic edge handle.
+            </p>
+            <div class="flex gap-2 wrap" style="margin-top:16px">
+              <a href="screens/dashboard.html" class="btn btn-primary">Open Interactive Phone Preview</a>
+              <a href="screens/overlay-bubble.html" class="btn btn-secondary">Test Magnetic Bubble &amp; Peek</a>
+              <a href="docs/DESIGN_PLAN.md" class="btn btn-secondary">Read Full Design Plan</a>
+            </div>
+          </div>
+          <div class="flex-col gap-2">
+            <span class="pill-badge learned"><span class="dot"></span>v1–v2 Live · Phase 3 Spec</span>
+            <span class="pill-badge">100% Offline HTML/CSS/JS</span>
+            <span class="pill-badge">Dark &amp; Washi Light</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- Before vs After Diagnosis -->
+      <section class="grid-2">
+        <div class="panel">
+          <div class="section-label" style="color:var(--semantic-danger)">Current Pain Points</div>
+          <h2 style="font-size:17px;margin-bottom:10px">Why the current UI feels cluttered</h2>
+          <ul style="margin:0;padding-left:18px;color:var(--text-secondary);display:flex;flex-direction:column;gap:8px">
+            <li>Default M3 lavender active chip/nav fills (<code>#4B4458</code>) clash against navy-slate cards (<code>#131A26</code>).</li>
+            <li>4 separate KPI cards each use a different bright hue (blue, yellow, green, purple).</li>
+            <li><strong>Word List</strong> stacks 4 filter strips (~45% height) before the first kanji word row.</li>
+            <li><strong>Quiz Setup</strong> requires scrolling past 6 chip sections before seeing <em>Start Quiz</em>.</li>
+            <li>In-game vertical stack (<code>あ</code> + <code>AUTO</code> + <code>PEEK</code> + <code>EN</code>) is ~130dp tall and blocks game buttons; Peek shows a loud full-screen yellow border.</li>
+          </ul>
+        </div>
+
+        <div class="panel">
+          <div class="section-label" style="color:var(--semantic-learned)">Proposed Architecture</div>
+          <h2 style="font-size:17px;margin-bottom:10px">How v1 makes FuriLens structured &amp; native</h2>
+          <ul style="margin:0;padding-left:18px;color:var(--text-secondary);display:flex;flex-direction:column;gap:8px">
+            <li><strong>Sumi Precision Palette:</strong> True neutral OLED charcoal (<code>#0B0B0D</code> / <code>#141417</code>) + hairline <code>#27272E</code> borders + explicit non-lavender M3 overrides (plus Washi Light toggle).</li>
+            <li><strong>Divided 2×2 KPI Matrix:</strong> Unifies the 4 counters into one calm hairline-split card with tabular numbers.</li>
+            <li><strong>Modal Bottom-Sheet Filters:</strong> Single <code>Search + [Filter ▾]</code> bar puts Word List rows right at the top.</li>
+            <li><strong>Quick-Launch Quiz Card:</strong> Saved filters summarized at a glance with <em>Start Quiz</em> directly above the fold.</li>
+            <li><strong>Docked Edge Handle:</strong> Collapses to a 38×48dp side tab and expands horizontally inward on tap; Peek uses a slim top-center capsule.</li>
+          </ul>
+        </div>
+      </section>
+
+      <!-- Color Palette & Token Matrix -->
+      <section class="panel">
+        <div class="flex justify-between items-center wrap gap-2" style="margin-bottom:14px">
+          <div>
+            <div class="section-label">Design Tokens</div>
+            <h2 style="font-size:18px">1:1 Android Color System (Click Theme button above to compare Dark / Light)</h2>
+          </div>
+          <span class="mono" style="color:var(--text-muted)">colors.xml · themes.xml · 4dp scale</span>
+        </div>
+        <div class="swatch-grid">
+          <div class="swatch"><div class="swatch-box" style="background:var(--bg-canvas)"></div><div><div style="font-weight:700;font-size:12.5px">bg_dark</div><div class="mono" style="color:var(--text-muted)">#0B0B0D</div></div></div>
+          <div class="swatch"><div class="swatch-box" style="background:var(--surface-primary)"></div><div><div style="font-weight:700;font-size:12.5px">surface_card</div><div class="mono" style="color:var(--text-muted)">#141417</div></div></div>
+          <div class="swatch"><div class="swatch-box" style="background:var(--surface-elevated)"></div><div><div style="font-weight:700;font-size:12.5px">surface_elevated</div><div class="mono" style="color:var(--text-muted)">#1D1D22</div></div></div>
+          <div class="swatch"><div class="swatch-box" style="background:var(--border-hairline)"></div><div><div style="font-weight:700;font-size:12.5px">surface_stroke</div><div class="mono" style="color:var(--text-muted)">#27272E</div></div></div>
+          <div class="swatch"><div class="swatch-box" style="background:var(--accent-primary)"></div><div><div style="font-weight:700;font-size:12.5px">accent_cyan</div><div class="mono" style="color:var(--text-muted)">#38BDF8</div></div></div>
+          <div class="swatch"><div class="swatch-box" style="background:var(--semantic-learned)"></div><div><div style="font-weight:700;font-size:12.5px">accent_emerald</div><div class="mono" style="color:var(--text-muted)">#34D399</div></div></div>
+          <div class="swatch"><div class="swatch-box" style="background:var(--semantic-peek)"></div><div><div style="font-weight:700;font-size:12.5px">accent_amber</div><div class="mono" style="color:var(--text-muted)">#F59E0B</div></div></div>
+          <div class="swatch"><div class="swatch-box" style="background:var(--semantic-danger)"></div><div><div style="font-weight:700;font-size:12.5px">accent_rose</div><div class="mono" style="color:var(--text-muted)">#F43F5E</div></div></div>
+        </div>
+      </section>
+
+      <!-- Screen Inventory Table (Modeled after UIUX/v3) -->
+      <section class="table-card">
+        <div style="padding:16px 20px;border-bottom:1px solid var(--border-hairline);display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
+          <div>
+            <div class="section-label">Screen Inventory</div>
+            <h2 style="font-size:18px">Interactive Android Prototypes (5 Screens)</h2>
+          </div>
+          <span class="pill-badge learned"><span class="dot"></span>All Interactive Offline</span>
+        </div>
+        <table class="spec-table">
+          <thead>
+            <tr>
+              <th>REF</th>
+              <th>ANDROID DESTINATION</th>
+              <th>KEY STRUCTURAL IMPROVEMENTS</th>
+              <th>INTERACTIVE DEMO</th>
+              <th>ACTION</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td class="mono">SCR-01</td>
+              <td><strong>Home (Dashboard)</strong><br><span style="color:var(--text-muted);font-size:12px">tabDashboard</span></td>
+              <td>Compact overlay launcher, 2×2 divided KPI matrix, 3-mode chart (Words Seen / Learned / New Kanji), Focus words.</td>
+              <td>Chart tabs + Know toggles</td>
+              <td><a href="screens/dashboard.html" class="btn btn-primary btn-sm">Preview &rarr;</a></td>
+            </tr>
+            <tr>
+              <td class="mono">SCR-02</td>
+              <td><strong>Library (Word List &amp; JLPT Chart)</strong><br><span style="color:var(--text-muted);font-size:12px">tabVocab</span></td>
+              <td>Collapses 4 filter rows into Search + Modal Bottom Sheet, hairline-divided rows with On/Kun readings, 5-col JLPT multi-select.</td>
+              <td>List/Chart toggle, Bottom Sheet, Multi-select</td>
+              <td><a href="screens/vocab.html" class="btn btn-primary btn-sm">Preview &rarr;</a></td>
+            </tr>
+            <tr>
+              <td class="mono">SCR-03</td>
+              <td><strong>Kanji Quiz Hub</strong><br><span style="color:var(--text-muted);font-size:12px">tabQuiz</span></td>
+              <td>1-tap Quick-Launch card with Start button above the fold + collapsible filter drawer + Skip Answered Right toggle.</td>
+              <td>Setup / Active Question / Summary states</td>
+              <td><a href="screens/quiz.html" class="btn btn-primary btn-sm">Preview &rarr;</a></td>
+            </tr>
+            <tr>
+              <td class="mono">SCR-04</td>
+              <td><strong>Structured Settings</strong><br><span style="color:var(--text-muted);font-size:12px">tabSettings</span></td>
+              <td>Reorganizes 15 controls into 5 clear Android groups (Appearance, Edge Bubble, Smart Scan, Quiz, Engine &amp; Data).</td>
+              <td>Live Furigana size preview + switches</td>
+              <td><a href="screens/settings.html" class="btn btn-primary btn-sm">Preview &rarr;</a></td>
+            </tr>
+            <tr>
+              <td class="mono">SCR-05</td>
+              <td><strong>In-Game Bubble &amp; Peek Mode</strong><br><span style="color:var(--text-muted);font-size:12px">FloatingBubbleView + PeekPopupView</span></td>
+              <td>Freely-floating radial bubble + persistent bottom <code>SCAN</code> pill; Phase 3 Peek adds <code>+ Anki</code>, Offline <code>Breakdown</code>, and BYOK <code>✨ Explain</code>.</td>
+              <td>Radial expand, Peek Breakdown, + Anki toast</td>
+              <td><a href="screens/overlay-bubble.html" class="btn btn-primary btn-sm">Simulate &rarr;</a></td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <!-- Phase 3 (4-Slice) Plan Matrix -->
+      <section class="panel" style="padding:20px">
+        <div class="flex justify-between items-center wrap gap-2" style="margin-bottom:14px">
+          <div>
+            <div class="section-label" style="color:var(--accent-primary)">Phase 3 Roadmap · 4 Incremental Slices</div>
+            <h2 style="font-size:18px">Next Features Designed Into Every Screen</h2>
+          </div>
+          <a href="docs/DESIGN_PLAN.md" class="btn btn-secondary btn-sm">Full Technical Spec</a>
+        </div>
+        <div class="grid-2">
+          <div class="panel" style="padding:14px;background:var(--surface-elevated)">
+            <div class="flex justify-between items-center">
+              <strong style="font-size:14px">Slice 1 · SRS + Sentence Mining + Themes</strong>
+              <span class="pill-badge cyan">Local DB v6</span>
+            </div>
+            <p style="font-size:12.5px;color:var(--text-secondary);margin-top:6px;line-height:1.5">
+              Captures the game line where you first saw each word, schedules spaced-repetition intervals (<code>4h → 1d → 3d → 7d → 14d</code>), adds 4 Furigana Overlay Color Themes, and full JSON Backup/Restore.
+            </p>
+            <div class="flex gap-2 wrap" style="margin-top:8px">
+              <a href="screens/dashboard.html" class="btn btn-secondary btn-sm">Due Banner (Home)</a>
+              <a href="screens/quiz.html" class="btn btn-secondary btn-sm">Due Reviews (Quiz)</a>
+            </div>
+          </div>
+
+          <div class="panel" style="padding:14px;background:var(--surface-elevated)">
+            <div class="flex justify-between items-center">
+              <strong style="font-size:14px">Slice 2 · 1-Tap AnkiDroid + Reading Packs</strong>
+              <span class="pill-badge learned">Shareable</span>
+            </div>
+            <p style="font-size:12.5px;color:var(--text-secondary);margin-top:6px;line-height:1.5">
+              One-tap <code>+ Anki</code> export directly to AnkiDroid from Peek or Library, plus shareable JSON character/game reading packs (Gakumas, Uma Musume, Blue Archive).
+            </p>
+            <div class="flex gap-2 wrap" style="margin-top:8px">
+              <a href="screens/vocab.html" class="btn btn-secondary btn-sm">+ Anki &amp; Quotes (Library)</a>
+              <a href="screens/settings.html" class="btn btn-secondary btn-sm">Packs &amp; Backup (Settings)</a>
+            </div>
+          </div>
+
+          <div class="panel" style="padding:14px;background:var(--surface-elevated)">
+            <div class="flex justify-between items-center">
+              <strong style="font-size:14px">Slice 3 · Offline Kuromoji Breakdown</strong>
+              <span class="pill-badge">Zero API Key</span>
+            </div>
+            <p style="font-size:12.5px;color:var(--text-secondary);margin-top:6px;line-height:1.5">
+              Splits full game sentences into interactive token chips (<code>Noun</code>, <code>Particle</code>, <code>Verb</code>, dictionary form &amp; JMdict meaning) completely offline inside Peek.
+            </p>
+            <div class="flex gap-2 wrap" style="margin-top:8px">
+              <a href="screens/overlay-bubble.html" class="btn btn-secondary btn-sm">Try Breakdown in Peek &rarr;</a>
+            </div>
+          </div>
+
+          <div class="panel" style="padding:14px;background:var(--surface-elevated)">
+            <div class="flex justify-between items-center">
+              <strong style="font-size:14px">Slice 4 · Optional BYOK ✨ Explain</strong>
+              <span class="pill-badge amber">Gemini Free Tier</span>
+            </div>
+            <p style="font-size:12.5px;color:var(--text-secondary);margin-top:6px;line-height:1.5">
+              Uses your optional Gemini key in Settings for 3-line natural dialogue nuance &amp; grammar explanations right on top of the sentence you tapped.
+            </p>
+            <div class="flex gap-2 wrap" style="margin-top:8px">
+              <a href="screens/overlay-bubble.html" class="btn btn-secondary btn-sm">Try ✨ Explain in Peek &rarr;</a>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+  <script src="js/ui.js"></script>
+</body>
+</html>

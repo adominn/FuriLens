@@ -26,7 +26,8 @@ data class FuriganaItem(
     val clearanceBelow: Float = Float.MAX_VALUE,
     val lineId: Int = 0,
     val baseWord: String = kanji,
-    val fullReading: String = reading
+    val fullReading: String = reading,
+    val isMastered: Boolean = false
 )
 
 /**
@@ -43,7 +44,8 @@ data class BoxRegion(
     val left: Float,
     val top: Float,
     val right: Float,
-    val bottom: Float
+    val bottom: Float,
+    val lineHeightPx: Float = (bottom - top).coerceAtLeast(0f)
 ) {
     val width: Float get() = (right - left).coerceAtLeast(0f)
     val height: Float get() = (bottom - top).coerceAtLeast(0f)
@@ -53,13 +55,17 @@ data class BoxRegion(
 
 data class TextBlockRegion(
     val text: String,
-    val bounds: RectF
+    val bounds: RectF,
+    val sourceLineHeightPx: Float = 0f
 )
 
 data class TranslatedBlock(
     val originalText: String,
     val translatedText: String,
-    val bounds: RectF
+    val bounds: RectF,
+    val bgColor: Int = 0xFF0E1422.toInt(),
+    val textColor: Int = 0xFFF8FAFC.toInt(),
+    val sourceLineHeightPx: Float = 0f
 )
 
 data class ScanResult(

@@ -21,6 +21,20 @@
         android:paddingEnd="4dp"
         android:paddingBottom="6dp">
 
+        <TextView
+            android:id="@+id/tvTileSelectBadge"
+            android:layout_width="16dp"
+            android:layout_height="16dp"
+            android:layout_gravity="top|start"
+            android:layout_marginStart="2dp"
+            android:layout_marginTop="1dp"
+            android:gravity="center"
+            android:includeFontPadding="false"
+            android:text=""
+            android:textSize="9.5sp"
+            android:textStyle="bold"
+            android:visibility="gone" />
+
         <ImageView
             android:id="@+id/ivTileLock"
             android:layout_width="11dp"

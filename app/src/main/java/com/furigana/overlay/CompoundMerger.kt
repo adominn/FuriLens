@@ -117,6 +117,27 @@ object CompoundMerger {
         "一日" to "いちにち"
     )
 
+    private val FUU_DEMONSTRATIVE_TRIGGERS = setOf(
+        "こんな", "そんな", "あんな", "どんな",
+        "こういう", "そういう", "ああいう", "どういう"
+    )
+    private val FUU_ADJACENT_TRIGGERS = setOf("同じ", "別", "別の", "別な", "違う")
+    private val FUU_FOLLOW_TRIGGERS = setOf("に", "な", "だ", "です", "で")
+
+    private val HOKA_PREV_EXCLUDES = setOf("以", "その", "この", "あの", "どの")
+    private val HOKA_FOLLOW_TRIGGERS = setOf(
+        "の", "に", "へ", "を", "は", "も", "が", "と", "で",
+        "から", "より", "じゃ", "だ", "です", "など", "、", "。", "！", "？", "」", "』"
+    )
+
+    private val AIDA_PREV_ADJECTIVES = setOf("少し", "長い", "短い", "永い", "ほん", "暫く")
+
+    private val PRODUCTIVE_KANJI_PREFIXES = setOf(
+        "不", "未", "非", "無", "超", "大", "小", "新", "旧",
+        "元", "現", "前", "次", "全", "各", "総", "反", "再",
+        "第", "約", "毎", "本", "当", "同", "両", "半"
+    )
+
     private fun isAllKanji(text: String): Boolean =
         text.isNotEmpty() && text.all { FuriganaAligner.isKanji(it) }
 
@@ -197,12 +218,41 @@ object CompoundMerger {
 
             if (merged) continue
 
+            // Repair 1+3 Viterbi mis-splits (e.g. 実 + 力不足 -> 実力 + 不足) into 2+2 JMdict compounds
+            if (i + 1 < tokens.size) {
+                val first = tokens[i]
+                val second = tokens[i + 1]
+                if (first.startOffset + first.surface.length == second.startOffset &&
+                    isAllKanji(first.surface) &&
+                    isAllKanji(second.surface) &&
+                    first.surface.length == 1 &&
+                    second.surface.length >= 2 &&
+                    first.surface !in PRODUCTIVE_KANJI_PREFIXES
+                ) {
+                    val combined = first.surface + second.surface
+                    if (combined.length >= 4) {
+                        val resplit = findBalancedCompoundSplit(
+                            combined = combined,
+                            startOffset = first.startOffset,
+                            dictReadingLookup = dictReadingLookup,
+                            customReadingLookup = customReadingLookup
+                        )
+                        if (resplit != null) {
+                            result.addAll(resplit)
+                            i += 2
+                            continue
+                        }
+                    }
+                }
+            }
+
             // Single token handling
             val tok = tokens[i]
             val surface = tok.surface
             if (FuriganaAligner.containsKanji(surface)) {
                 val resolvedReading = resolveSingleReading(
-                    tok,
+                    tokens,
+                    i,
                     dictReadingLookup,
                     kanjiReadingLookup,
                     nameReadingLookup,
@@ -221,16 +271,97 @@ object CompoundMerger {
         return result
     }
 
+    private fun resolveContextualReading(tokens: List<MorphToken>, index: Int): String? {
+        val tok = tokens[index]
+        val prev = tokens.getOrNull(index - 1)
+        val next = tokens.getOrNull(index + 1)
+
+        when (tok.surface) {
+            "風" -> {
+                if (prev != null && prev.startOffset + prev.surface.length == tok.startOffset) {
+                    if (prev.surface in FUU_DEMONSTRATIVE_TRIGGERS) {
+                        return "ふう"
+                    }
+                    if (prev.surface in FUU_ADJACENT_TRIGGERS && next?.surface in FUU_FOLLOW_TRIGGERS) {
+                        return "ふう"
+                    }
+                    // Katakana-prefixed style compounds like アイドル風 / ゲーム風
+                    val hasKatakana = prev.surface.any { it in '\u30A0'..'\u30FF' }
+                    if (hasKatakana && !FuriganaAligner.containsKanji(prev.surface)) {
+                        return "ふう"
+                    }
+                }
+            }
+            "他" -> {
+                if (prev?.surface !in HOKA_PREV_EXCLUDES &&
+                    (next == null || next.surface in HOKA_FOLLOW_TRIGGERS)
+                ) {
+                    return "ほか"
+                }
+            }
+            "間" -> {
+                val prev2 = tokens.getOrNull(index - 2)
+                if (prev?.surface == "の" && prev2?.surface in AIDA_PREV_ADJECTIVES) {
+                    return "あいだ"
+                }
+            }
+            "不足" -> {
+                if (prev != null &&
+                    prev.startOffset + prev.surface.length == tok.startOffset &&
+                    FuriganaAligner.containsKanji(prev.surface) &&
+                    prev.surface != "過"
+                ) {
+                    return "ぶそく"
+                }
+            }
+        }
+        return null
+    }
+
+    private fun findBalancedCompoundSplit(
+        combined: String,
+        startOffset: Int,
+        dictReadingLookup: (String) -> String?,
+        customReadingLookup: (String) -> String?
+    ): List<MergedToken>? {
+        for (splitIdx in 2..(combined.length - 2)) {
+            val left = combined.substring(0, splitIdx)
+            val right = combined.substring(splitIdx)
+            val leftReading = customReadingLookup(left)?.takeIf { it.isNotBlank() }
+                ?: READING_OVERRIDES[left]
+                ?: dictReadingLookup(left)
+                ?: continue
+            val rightCustom = customReadingLookup(right)?.takeIf { it.isNotBlank() }
+            val baseRightReading = rightCustom
+                ?: READING_OVERRIDES[right]
+                ?: dictReadingLookup(right)
+                ?: continue
+            val rightReading = if (rightCustom == null && right == "不足" && left != "過") {
+                "ぶそく"
+            } else {
+                baseRightReading
+            }
+            return listOf(
+                MergedToken(left, leftReading, left, startOffset),
+                MergedToken(right, rightReading, right, startOffset + splitIdx)
+            )
+        }
+        return null
+    }
+
     private fun resolveSingleReading(
-        tok: MorphToken,
+        tokens: List<MorphToken>,
+        index: Int,
         dictReadingLookup: (String) -> String?,
         kanjiReadingLookup: (Char) -> String?,
         nameReadingLookup: (String) -> String?,
         customReadingLookup: (String) -> String?
     ): String? {
+        val tok = tokens[index]
         val surface = tok.surface
         customReadingLookup(surface)?.takeIf { it.isNotBlank() }?.let { return it }
         READING_OVERRIDES[surface]?.let { return it }
+        resolveContextualReading(tokens, index)?.let { return it }
 
         if (!isUnknownReading(tok.reading)) {
             return FuriganaAligner.katakanaToHiragana(tok.reading!!)

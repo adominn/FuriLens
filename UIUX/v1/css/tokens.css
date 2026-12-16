@@ -1,0 +1,101 @@
+/**
+ * FuriLens Native Android UI/UX Design Reference (v1 — "Sumi Precision")
+ * Mapped 1:1 to Android XML resources (colors.xml, themes.xml, dimens.xml)
+ * 100% offline, system Roboto + Noto Sans JP / CJK fallback, WCAG AA contrast compliant.
+ */
+
+:root {
+  /* ==========================================================================
+     Default Theme: Sumi-Ink OLED Dark (Native Android Material 3)
+     Replaces slate/navy tint + M3 lavender defaults with true neutral charcoal.
+     ========================================================================== */
+  --bg-canvas: #0b0b0d;                /* android:colorBackground / bg_dark */
+  --surface-primary: #141417;          /* surface_card */
+  --surface-elevated: #1d1d22;         /* surface_elevated (nav pill / inner well) */
+  --surface-overlay: rgba(20, 20, 23, 0.94);
+
+  --border-hairline: #27272e;          /* 1dp card & divider stroke */
+  --border-control: #3a3a44;           /* 1dp outlined button & input border */
+
+  /* Typography Ink (WCAG AA compliant on #0B0B0D & #141417) */
+  --text-primary: #f4f4f6;             /* 16.9:1 on #0B0B0D */
+  --text-secondary: #a1a1aa;           /* 7.3:1 on #0B0B0D */
+  --text-muted: #787882;               /* 4.5:1 captions & units on #0B0B0D */
+  --text-on-accent: #06131c;           /* High contrast ink on cyan primary CTA */
+
+  /* Disciplined Accent + Semantic Tokens */
+  --accent-primary: #38bdf8;           /* Ai-iro Cobalt-Cyan (primary CTA + data hue) */
+  --accent-primary-hover: #56cbf9;
+  --accent-primary-tint: #0d2331;      /* Selected chip / active icon tint */
+  --accent-primary-bar-muted: #1e425a; /* Historical bars in Words Seen chart */
+
+  --semantic-learned: #34d399;         /* Matcha Jade (Learned / Progress) */
+  --semantic-learned-tint: #0f2920;
+  --semantic-learned-muted: #195e47;   /* Historical bars in Learned chart */
+
+  --semantic-peek: #f59e0b;            /* Amber (Peek / New Kanji highlight) */
+  --semantic-peek-tint: #291f0d;
+  --semantic-peek-muted: #6e4a12;      /* Historical bars in New Kanji chart */
+
+  --semantic-danger: #f43f5e;          /* Stop overlay / destructive confirm only */
+  --semantic-danger-tint: #2d1219;
+
+  /* Native Android M3 Radii Scale (strict 2-tier + pill) */
+  --radius-card: 16px;                 /* Cards, sheets, dialog surfaces */
+  --radius-control: 10px;              /* Buttons, chips, search bar, kanji tiles */
+  --radius-tag: 6px;                   /* Reading & JLPT micro tags */
+  --radius-pill: 999px;                /* Status pills, docked edge handle */
+
+  /* 4dp Android Spacing Scale */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+
+  /* Type Scale & Family (Native Android Roboto + CJK) */
+  --font-ui: "Roboto", -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans JP", "Hiragino Sans", sans-serif;
+  --font-jp: "Noto Sans JP", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Meiryo", sans-serif;
+  --font-mono: "JetBrains Mono", "Roboto Mono", Consolas, monospace;
+
+  --shadow-floating: 0 12px 32px rgba(0, 0, 0, 0.55);
+  --shadow-frame: 0 24px 64px rgba(0, 0, 0, 0.45);
+}
+
+:root[data-theme="light"] {
+  /* ==========================================================================
+     Optional Theme: Washi Paper Light (Inspired by UIUX/v3 Linear Precision)
+     ========================================================================== */
+  --bg-canvas: #f8fafc;
+  --surface-primary: #ffffff;
+  --surface-elevated: #f1f5f9;
+  --surface-overlay: rgba(255, 255, 255, 0.96);
+
+  --border-hairline: #e2e8f0;
+  --border-control: #cbd5e1;
+
+  --text-primary: #090a0f;
+  --text-secondary: #475569;
+  --text-muted: #64748b;
+  --text-on-accent: #ffffff;
+
+  --accent-primary: #0284c7;
+  --accent-primary-hover: #0369a1;
+  --accent-primary-tint: #e0f2fe;
+  --accent-primary-bar-muted: #93c5fd;
+
+  --semantic-learned: #15803d;
+  --semantic-learned-tint: #dcfce7;
+  --semantic-learned-muted: #86efac;
+
+  --semantic-peek: #b45309;
+  --semantic-peek-tint: #fef3c7;
+  --semantic-peek-muted: #fcd34d;
+
+  --semantic-danger: #dc2626;
+  --semantic-danger-tint: #fee2e2;
+
+  --shadow-floating: 0 12px 32px rgba(9, 10, 15, 0.16);
+  --shadow-frame: 0 20px 48px rgba(9, 10, 15, 0.12);
+}

@@ -83,7 +83,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="14dp"
                     android:visibility="gone"
-                    app:cardBackgroundColor="#241D11"
+                    app:cardBackgroundColor="@color/banner_amber_bg"
                     app:cardCornerRadius="14dp"
                     app:strokeColor="@color/accent_amber"
                     app:strokeWidth="1dp">
@@ -123,7 +123,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="12dp"
                     android:visibility="gone"
-                    app:cardBackgroundColor="#102235"
+                    app:cardBackgroundColor="@color/banner_cyan_bg"
                     app:cardCornerRadius="14dp"
                     app:strokeColor="@color/accent_cyan"
                     app:strokeWidth="1dp">
@@ -156,282 +156,343 @@
                     </LinearLayout>
                 </com.google.android.material.card.MaterialCardView>
 
-                <!-- Primary Start / Stop CTA -->
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btnToggleService"
-                    android:layout_width="match_parent"
-                    android:layout_height="54dp"
-                    android:layout_marginTop="16dp"
-                    android:text="Start Furigana Overlay"
-                    android:textSize="16sp"
-                    android:textStyle="bold"
-                    app:cornerRadius="14dp" />
-
-                <!-- Mastery Progress Card -->
+                <!-- Compact Overlay Control Strip -->
                 <com.google.android.material.card.MaterialCardView
+                    android:id="@+id/cardOverlayBar"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="16dp"
+                    android:layout_marginTop="14dp"
                     app:cardBackgroundColor="@color/surface_card"
-                    app:cardCornerRadius="16dp"
+                    app:cardCornerRadius="14dp"
                     app:strokeColor="@color/surface_stroke"
                     app:strokeWidth="1dp">
 
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:orientation="vertical"
-                        android:padding="16dp">
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal"
+                        android:paddingStart="14dp"
+                        android:paddingTop="12dp"
+                        android:paddingEnd="14dp"
+                        android:paddingBottom="12dp">
 
                         <LinearLayout
-                            android:layout_width="match_parent"
+                            android:layout_width="0dp"
                             android:layout_height="wrap_content"
-                            android:gravity="bottom"
-                            android:orientation="horizontal">
+                            android:layout_weight="1"
+                            android:orientation="vertical">
 
                             <TextView
-                                android:layout_width="0dp"
-                                android:layout_height="wrap_content"
-                                android:layout_weight="1"
-                                android:text="Kanji Mastery"
-                                android:textColor="@color/text_secondary"
-                                android:textSize="13sp"
-                                android:textStyle="bold" />
-
-                            <TextView
-                                android:id="@+id/tvMasteryPct"
+                                android:id="@+id/tvOverlayCardTitle"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:text="0%"
-                                android:textColor="@color/accent_emerald"
-                                android:textSize="22sp"
+                                android:text="Overlay Standby"
+                                android:textColor="@color/text_primary"
+                                android:textSize="15sp"
                                 android:textStyle="bold" />
+
+                            <TextView
+                                android:id="@+id/tvOverlayCardSub"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="2dp"
+                                android:text="Tap Start to float reader over games"
+                                android:textColor="@color/text_muted"
+                                android:textSize="12sp" />
                         </LinearLayout>
 
-                        <com.google.android.material.progressindicator.LinearProgressIndicator
-                            android:id="@+id/progressMastery"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="10dp"
-                            android:max="100"
-                            android:progress="0"
-                            app:indicatorColor="@color/accent_emerald"
-                            app:trackColor="@color/surface_elevated"
-                            app:trackCornerRadius="6dp"
-                            app:trackThickness="8dp" />
-
-                        <TextView
-                            android:id="@+id/tvMasteryDetail"
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnToggleService"
                             android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="8dp"
-                            android:text="0 learned · 0 still learning"
-                            android:textColor="@color/text_muted"
-                            android:textSize="12sp" />
-
-                        <TextView
-                            android:id="@+id/tvJlptBreakdown"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="6dp"
-                            android:text="JLPT: N5: 0 · N4: 0 · N3: 0 · N2: 0 · N1: 0"
-                            android:textColor="@color/text_secondary"
-                            android:textSize="11.5sp" />
+                            android:layout_height="40dp"
+                            android:layout_marginStart="10dp"
+                            android:insetTop="0dp"
+                            android:insetBottom="0dp"
+                            android:minWidth="96dp"
+                            android:paddingStart="16dp"
+                            android:paddingEnd="16dp"
+                            android:text="Start"
+                            android:textSize="13.5sp"
+                            android:textStyle="bold"
+                            app:cornerRadius="20dp" />
                     </LinearLayout>
                 </com.google.android.material.card.MaterialCardView>
 
-                <!-- 2x2 Bento Stat Grid -->
-                <LinearLayout
+                <!-- Unified 2x2 Hairline KPI Matrix + Integrated Mastery Strip -->
+                <com.google.android.material.card.MaterialCardView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="12dp"
-                    android:orientation="horizontal">
+                    app:cardBackgroundColor="@color/surface_card"
+                    app:cardCornerRadius="14dp"
+                    app:strokeColor="@color/surface_stroke"
+                    app:strokeWidth="1dp">
 
-                    <!-- Stat 1: Total Words -->
-                    <com.google.android.material.card.MaterialCardView
-                        android:layout_width="0dp"
+                    <LinearLayout
+                        android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginEnd="6dp"
-                        android:layout_weight="1"
-                        app:cardBackgroundColor="@color/surface_card"
-                        app:cardCornerRadius="16dp"
-                        app:strokeColor="@color/surface_stroke"
-                        app:strokeWidth="1dp">
+                        android:orientation="vertical">
 
+                        <!-- Top 2 KPI cells -->
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="horizontal">
+
+                            <LinearLayout
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:orientation="vertical"
+                                android:paddingStart="14dp"
+                                android:paddingTop="13dp"
+                                android:paddingEnd="12dp"
+                                android:paddingBottom="13dp">
+
+                                <TextView
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:letterSpacing="0.02"
+                                    android:text="Words Discovered"
+                                    android:textColor="@color/text_secondary"
+                                    android:textSize="11.5sp" />
+
+                                <TextView
+                                    android:id="@+id/tvStatTotalWords"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="4dp"
+                                    android:fontFeatureSettings="tnum"
+                                    android:text="0"
+                                    android:textColor="@color/accent_cyan"
+                                    android:textSize="24sp"
+                                    android:textStyle="bold" />
+
+                                <TextView
+                                    android:id="@+id/tvStatDiscoveredToday"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="2dp"
+                                    android:fontFeatureSettings="tnum"
+                                    android:text="+0 new today"
+                                    android:textColor="@color/text_muted"
+                                    android:textSize="11sp" />
+                            </LinearLayout>
+
+                            <View
+                                android:layout_width="1dp"
+                                android:layout_height="match_parent"
+                                android:background="@color/surface_stroke" />
+
+                            <LinearLayout
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:orientation="vertical"
+                                android:paddingStart="14dp"
+                                android:paddingTop="13dp"
+                                android:paddingEnd="12dp"
+                                android:paddingBottom="13dp">
+
+                                <TextView
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:letterSpacing="0.02"
+                                    android:text="Unique Kanji"
+                                    android:textColor="@color/text_secondary"
+                                    android:textSize="11.5sp" />
+
+                                <TextView
+                                    android:id="@+id/tvStatUniqueKanji"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="4dp"
+                                    android:fontFeatureSettings="tnum"
+                                    android:text="0"
+                                    android:textColor="@color/text_primary"
+                                    android:textSize="24sp"
+                                    android:textStyle="bold" />
+
+                                <TextView
+                                    android:id="@+id/tvStatUniqueKanjiSub"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="2dp"
+                                    android:fontFeatureSettings="tnum"
+                                    android:text="0 seen today · +0 new"
+                                    android:textColor="@color/text_muted"
+                                    android:textSize="11sp" />
+                            </LinearLayout>
+                        </LinearLayout>
+
+                        <View
+                            android:layout_width="match_parent"
+                            android:layout_height="1dp"
+                            android:background="@color/surface_stroke" />
+
+                        <!-- Bottom 2 KPI cells -->
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="horizontal">
+
+                            <LinearLayout
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:orientation="vertical"
+                                android:paddingStart="14dp"
+                                android:paddingTop="13dp"
+                                android:paddingEnd="12dp"
+                                android:paddingBottom="13dp">
+
+                                <TextView
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:letterSpacing="0.02"
+                                    android:text="Seen Today"
+                                    android:textColor="@color/text_secondary"
+                                    android:textSize="11.5sp" />
+
+                                <TextView
+                                    android:id="@+id/tvStatSeenToday"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="4dp"
+                                    android:fontFeatureSettings="tnum"
+                                    android:text="0"
+                                    android:textColor="@color/accent_emerald"
+                                    android:textSize="24sp"
+                                    android:textStyle="bold" />
+
+                                <TextView
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="2dp"
+                                    android:text="words read today"
+                                    android:textColor="@color/text_muted"
+                                    android:textSize="11sp" />
+                            </LinearLayout>
+
+                            <View
+                                android:layout_width="1dp"
+                                android:layout_height="match_parent"
+                                android:background="@color/surface_stroke" />
+
+                            <LinearLayout
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:orientation="vertical"
+                                android:paddingStart="14dp"
+                                android:paddingTop="13dp"
+                                android:paddingEnd="12dp"
+                                android:paddingBottom="13dp">
+
+                                <TextView
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:letterSpacing="0.02"
+                                    android:text="Total Encounters"
+                                    android:textColor="@color/text_secondary"
+                                    android:textSize="11.5sp" />
+
+                                <TextView
+                                    android:id="@+id/tvStatEncounters"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="4dp"
+                                    android:fontFeatureSettings="tnum"
+                                    android:text="0"
+                                    android:textColor="@color/text_primary"
+                                    android:textSize="24sp"
+                                    android:textStyle="bold" />
+
+                                <TextView
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="2dp"
+                                    android:text="kanji reads in-game"
+                                    android:textColor="@color/text_muted"
+                                    android:textSize="11sp" />
+                            </LinearLayout>
+                        </LinearLayout>
+
+                        <View
+                            android:layout_width="match_parent"
+                            android:layout_height="1dp"
+                            android:background="@color/surface_stroke" />
+
+                        <!-- Integrated Mastery Strip -->
                         <LinearLayout
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:orientation="vertical"
-                            android:padding="14dp">
+                            android:paddingStart="14dp"
+                            android:paddingTop="12dp"
+                            android:paddingEnd="14dp"
+                            android:paddingBottom="13dp">
+
+                            <LinearLayout
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:gravity="center_vertical"
+                                android:orientation="horizontal">
+
+                                <TextView
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_weight="1"
+                                    android:text="Kanji Mastery"
+                                    android:textColor="@color/text_secondary"
+                                    android:textSize="12.5sp"
+                                    android:textStyle="bold" />
+
+                                <TextView
+                                    android:id="@+id/tvMasteryPct"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:fontFeatureSettings="tnum"
+                                    android:text="0%"
+                                    android:textColor="@color/accent_emerald"
+                                    android:textSize="16sp"
+                                    android:textStyle="bold" />
+                            </LinearLayout>
+
+                            <com.google.android.material.progressindicator.LinearProgressIndicator
+                                android:id="@+id/progressMastery"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="8dp"
+                                android:max="100"
+                                android:progress="0"
+                                app:indicatorColor="@color/accent_emerald"
+                                app:trackColor="@color/surface_elevated"
+                                app:trackCornerRadius="4dp"
+                                app:trackThickness="5dp" />
 
                             <TextView
+                                android:id="@+id/tvMasteryDetail"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:text="Words Discovered"
-                                android:textColor="@color/text_secondary"
-                                android:textSize="12sp" />
-
-                            <TextView
-                                android:id="@+id/tvStatTotalWords"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:layout_marginTop="4dp"
-                                android:text="0"
-                                android:textColor="@color/accent_cyan"
-                                android:textSize="26sp"
-                                android:textStyle="bold" />
-
-                            <TextView
-                                android:id="@+id/tvStatDiscoveredToday"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:layout_marginTop="2dp"
-                                android:text="+0 new today"
+                                android:layout_marginTop="7dp"
+                                android:text="0 learned · 0 still learning"
                                 android:textColor="@color/text_muted"
+                                android:textSize="11.5sp" />
+
+                            <TextView
+                                android:id="@+id/tvJlptBreakdown"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="3dp"
+                                android:fontFeatureSettings="tnum"
+                                android:text="JLPT: N5: 0 · N4: 0 · N3: 0 · N2: 0 · N1: 0"
+                                android:textColor="@color/text_secondary"
                                 android:textSize="11sp" />
                         </LinearLayout>
-                    </com.google.android.material.card.MaterialCardView>
-
-                    <!-- Stat 2: Unique Kanji Chars -->
-                    <com.google.android.material.card.MaterialCardView
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_marginStart="6dp"
-                        android:layout_weight="1"
-                        app:cardBackgroundColor="@color/surface_card"
-                        app:cardCornerRadius="16dp"
-                        app:strokeColor="@color/surface_stroke"
-                        app:strokeWidth="1dp">
-
-                        <LinearLayout
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:orientation="vertical"
-                            android:padding="14dp">
-
-                            <TextView
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:text="Unique Kanji"
-                                android:textColor="@color/text_secondary"
-                                android:textSize="12sp" />
-
-                            <TextView
-                                android:id="@+id/tvStatUniqueKanji"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:layout_marginTop="4dp"
-                                android:text="0"
-                                android:textColor="@color/accent_amber"
-                                android:textSize="26sp"
-                                android:textStyle="bold" />
-
-                            <TextView
-                                android:id="@+id/tvStatUniqueKanjiSub"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:layout_marginTop="2dp"
-                                android:text="0 seen today · +0 new"
-                                android:textColor="@color/text_muted"
-                                android:textSize="11sp" />
-                        </LinearLayout>
-                    </com.google.android.material.card.MaterialCardView>
-                </LinearLayout>
-
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="12dp"
-                    android:orientation="horizontal">
-
-                    <!-- Stat 3: Active Today -->
-                    <com.google.android.material.card.MaterialCardView
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_marginEnd="6dp"
-                        android:layout_weight="1"
-                        app:cardBackgroundColor="@color/surface_card"
-                        app:cardCornerRadius="16dp"
-                        app:strokeColor="@color/surface_stroke"
-                        app:strokeWidth="1dp">
-
-                        <LinearLayout
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:orientation="vertical"
-                            android:padding="14dp">
-
-                            <TextView
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:text="Seen Today"
-                                android:textColor="@color/text_secondary"
-                                android:textSize="12sp" />
-
-                            <TextView
-                                android:id="@+id/tvStatSeenToday"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:layout_marginTop="4dp"
-                                android:text="0"
-                                android:textColor="@color/accent_emerald"
-                                android:textSize="26sp"
-                                android:textStyle="bold" />
-
-                            <TextView
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:layout_marginTop="2dp"
-                                android:text="words read today"
-                                android:textColor="@color/text_muted"
-                                android:textSize="11sp" />
-                        </LinearLayout>
-                    </com.google.android.material.card.MaterialCardView>
-
-                    <!-- Stat 4: Total Encounters -->
-                    <com.google.android.material.card.MaterialCardView
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_marginStart="6dp"
-                        android:layout_weight="1"
-                        app:cardBackgroundColor="@color/surface_card"
-                        app:cardCornerRadius="16dp"
-                        app:strokeColor="@color/surface_stroke"
-                        app:strokeWidth="1dp">
-
-                        <LinearLayout
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:orientation="vertical"
-                            android:padding="14dp">
-
-                            <TextView
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:text="Total Encounters"
-                                android:textColor="@color/text_secondary"
-                                android:textSize="12sp" />
-
-                            <TextView
-                                android:id="@+id/tvStatEncounters"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:layout_marginTop="4dp"
-                                android:text="0"
-                                android:textColor="@color/accent_violet"
-                                android:textSize="26sp"
-                                android:textStyle="bold" />
-
-                            <TextView
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:layout_marginTop="2dp"
-                                android:text="kanji reads in-game"
-                                android:textColor="@color/text_muted"
-                                android:textSize="11sp" />
-                        </LinearLayout>
-                    </com.google.android.material.card.MaterialCardView>
-                </LinearLayout>
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
 
                 <!-- 7-Day Activity Chart Card -->
                 <com.google.android.material.card.MaterialCardView
@@ -481,7 +542,7 @@
 
                                 <com.google.android.material.chip.Chip
                                     android:id="@+id/chipActivityWords"
-                                    style="@style/Widget.Material3.Chip.Filter"
+                                    style="@style/Widget.FuriLens.FilterChip"
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
                                     android:checked="true"
@@ -489,19 +550,19 @@
                                     android:textSize="11.5sp" />
 
                                 <com.google.android.material.chip.Chip
-                                    android:id="@+id/chipActivityKanji"
-                                    style="@style/Widget.Material3.Chip.Filter"
+                                    android:id="@+id/chipActivityLearned"
+                                    style="@style/Widget.FuriLens.FilterChip"
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
-                                    android:text="Unique Kanji"
+                                    android:text="Learned"
                                     android:textSize="11.5sp" />
 
                                 <com.google.android.material.chip.Chip
-                                    android:id="@+id/chipActivityNew"
-                                    style="@style/Widget.Material3.Chip.Filter"
+                                    android:id="@+id/chipActivityNewKanji"
+                                    style="@style/Widget.FuriLens.FilterChip"
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
-                                    android:text="New Found"
+                                    android:text="New Kanji"
                                     android:textSize="11.5sp" />
                             </com.google.android.material.chip.ChipGroup>
                         </HorizontalScrollView>
@@ -622,7 +683,8 @@
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="Kanji Word List"
+                        android:letterSpacing="-0.02"
+                        android:text="Kanji Library"
                         android:textColor="@color/text_primary"
                         android:textSize="24sp"
                         android:textStyle="bold" />
@@ -632,36 +694,27 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="2dp"
+                        android:fontFeatureSettings="tnum"
                         android:text="0 words · 0 learning · 0 learned"
                         android:textColor="@color/text_secondary"
                         android:textSize="13sp" />
                 </LinearLayout>
 
                 <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btnExportCsv"
+                    android:id="@+id/btnVocabTools"
                     style="@style/Widget.Material3.Button.OutlinedButton"
                     android:layout_width="wrap_content"
                     android:layout_height="38dp"
-                    android:layout_marginEnd="6dp"
                     android:insetTop="0dp"
                     android:insetBottom="0dp"
                     android:minWidth="0dp"
-                    android:paddingStart="10dp"
-                    android:paddingEnd="10dp"
-                    android:text="Export CSV"
-                    android:textSize="11.5sp"
-                    app:cornerRadius="10dp" />
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btnSortVocab"
-                    style="@style/Widget.Material3.Button.TonalButton"
-                    android:layout_width="wrap_content"
-                    android:layout_height="38dp"
-                    android:insetTop="0dp"
-                    android:insetBottom="0dp"
-                    android:text="Recent"
+                    android:paddingStart="12dp"
+                    android:paddingEnd="12dp"
+                    android:text="Tools ▾"
+                    android:textColor="@color/text_primary"
                     android:textSize="12sp"
-                    app:cornerRadius="10dp" />
+                    app:cornerRadius="10dp"
+                    app:strokeColor="@color/surface_stroke" />
             </LinearLayout>
 
             <!-- Mode Toggle: Word List vs JLPT Kanji Chart -->
@@ -676,7 +729,7 @@
 
                 <com.google.android.material.chip.Chip
                     android:id="@+id/chipViewWordList"
-                    style="@style/Widget.Material3.Chip.Filter"
+                    style="@style/Widget.FuriLens.FilterChip"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:checked="true"
@@ -684,7 +737,7 @@
 
                 <com.google.android.material.chip.Chip
                     android:id="@+id/chipViewJlptChart"
-                    style="@style/Widget.Material3.Chip.Filter"
+                    style="@style/Widget.FuriLens.FilterChip"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="JLPT Chart" />
@@ -698,147 +751,64 @@
                 android:layout_weight="1"
                 android:orientation="vertical">
 
-                <!-- Search Input -->
-                <com.google.android.material.textfield.TextInputLayout
-                    style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
-                    app:boxBackgroundColor="@color/surface_card"
-                    app:boxCornerRadiusBottomEnd="12dp"
-                    app:boxCornerRadiusBottomStart="12dp"
-                    app:boxCornerRadiusTopEnd="12dp"
-                    app:boxCornerRadiusTopStart="12dp"
-                    app:boxStrokeColor="@color/surface_stroke">
-
-                    <com.google.android.material.textfield.TextInputEditText
-                        android:id="@+id/etVocabSearch"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:hint="Search kanji, hiragana, romaji, or English..."
-                        android:imeOptions="actionSearch"
-                        android:inputType="text"
-                        android:maxLines="1"
-                        android:textColor="@color/text_primary"
-                        android:textSize="14sp" />
-                </com.google.android.material.textfield.TextInputLayout>
-
-                <!-- Filter Chips + Clear Action -->
+                <!-- Single-line Search + Native Filter Trigger -->
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="6dp"
+                    android:layout_marginTop="8dp"
                     android:gravity="center_vertical"
                     android:orientation="horizontal">
 
-                    <com.google.android.material.chip.ChipGroup
-                        android:id="@+id/chipGroupFilter"
+                    <com.google.android.material.textfield.TextInputLayout
+                        style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
-                        app:selectionRequired="true"
-                        app:singleSelection="true">
+                        app:boxBackgroundColor="@color/surface_card"
+                        app:boxCornerRadiusBottomEnd="12dp"
+                        app:boxCornerRadiusBottomStart="12dp"
+                        app:boxCornerRadiusTopEnd="12dp"
+                        app:boxCornerRadiusTopStart="12dp"
+                        app:boxStrokeColor="@color/surface_stroke">
 
-                        <com.google.android.material.chip.Chip
-                            android:id="@+id/chipAll"
-                            style="@style/Widget.Material3.Chip.Filter"
-                            android:layout_width="wrap_content"
+                        <com.google.android.material.textfield.TextInputEditText
+                            android:id="@+id/etVocabSearch"
+                            android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:checked="true"
-                            android:text="All" />
-
-                        <com.google.android.material.chip.Chip
-                            android:id="@+id/chipLearning"
-                            style="@style/Widget.Material3.Chip.Filter"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="Learning" />
-
-                        <com.google.android.material.chip.Chip
-                            android:id="@+id/chipMastered"
-                            style="@style/Widget.Material3.Chip.Filter"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="Learned" />
-                    </com.google.android.material.chip.ChipGroup>
+                            android:hint="Search kanji, kana, romaji, English..."
+                            android:imeOptions="actionSearch"
+                            android:inputType="text"
+                            android:maxLines="1"
+                            android:textColor="@color/text_primary"
+                            android:textSize="13.5sp" />
+                    </com.google.android.material.textfield.TextInputLayout>
 
                     <com.google.android.material.button.MaterialButton
-                        android:id="@+id/btnClearAllVocab"
-                        style="@style/Widget.Material3.Button.TextButton"
+                        android:id="@+id/btnVocabFilter"
+                        style="@style/Widget.Material3.Button.OutlinedButton"
                         android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="Clear"
-                        android:textColor="@color/accent_rose"
-                        android:textSize="12sp" />
+                        android:layout_height="48dp"
+                        android:layout_marginStart="8dp"
+                        android:insetTop="0dp"
+                        android:insetBottom="0dp"
+                        android:minWidth="0dp"
+                        android:paddingStart="14dp"
+                        android:paddingEnd="14dp"
+                        android:text="Filter"
+                        android:textColor="@color/text_primary"
+                        android:textSize="12.5sp"
+                        app:cornerRadius="12dp"
+                        app:strokeColor="@color/surface_stroke" />
                 </LinearLayout>
 
-                <!-- JLPT Level Filter Chips -->
-                <HorizontalScrollView
+                <TextView
+                    android:id="@+id/tvVocabActiveFilters"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="2dp"
-                    android:scrollbars="none">
-
-                    <com.google.android.material.chip.ChipGroup
-                        android:id="@+id/chipGroupVocabJlpt"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        app:chipSpacingHorizontal="6dp"
-                        app:selectionRequired="true"
-                        app:singleLine="true"
-                        app:singleSelection="true">
-
-                        <com.google.android.material.chip.Chip
-                            android:id="@+id/chipVocabJlptAll"
-                            style="@style/Widget.Material3.Chip.Filter"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:checked="true"
-                            android:text="All Levels" />
-
-                        <com.google.android.material.chip.Chip
-                            android:id="@+id/chipVocabJlptN5"
-                            style="@style/Widget.Material3.Chip.Filter"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="N5" />
-
-                        <com.google.android.material.chip.Chip
-                            android:id="@+id/chipVocabJlptN4"
-                            style="@style/Widget.Material3.Chip.Filter"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="N4" />
-
-                        <com.google.android.material.chip.Chip
-                            android:id="@+id/chipVocabJlptN3"
-                            style="@style/Widget.Material3.Chip.Filter"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="N3" />
-
-                        <com.google.android.material.chip.Chip
-                            android:id="@+id/chipVocabJlptN2"
-                            style="@style/Widget.Material3.Chip.Filter"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="N2" />
-
-                        <com.google.android.material.chip.Chip
-                            android:id="@+id/chipVocabJlptN1"
-                            style="@style/Widget.Material3.Chip.Filter"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="N1" />
-
-                        <com.google.android.material.chip.Chip
-                            android:id="@+id/chipVocabJlptOther"
-                            style="@style/Widget.Material3.Chip.Filter"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="Other" />
-                    </com.google.android.material.chip.ChipGroup>
-                </HorizontalScrollView>
+                    android:layout_marginTop="5dp"
+                    android:text="Showing: All · All Levels · Recent"
+                    android:textColor="@color/text_muted"
+                    android:textSize="11.5sp" />
 
                 <FrameLayout
                     android:layout_width="match_parent"
@@ -894,7 +864,7 @@
 
                         <com.google.android.material.chip.Chip
                             android:id="@+id/chipChartN5"
-                            style="@style/Widget.Material3.Chip.Filter"
+                            style="@style/Widget.FuriLens.FilterChip"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:checked="true"
@@ -902,28 +872,28 @@
 
                         <com.google.android.material.chip.Chip
                             android:id="@+id/chipChartN4"
-                            style="@style/Widget.Material3.Chip.Filter"
+                            style="@style/Widget.FuriLens.FilterChip"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:text="N4 · 166" />
 
                         <com.google.android.material.chip.Chip
                             android:id="@+id/chipChartN3"
-                            style="@style/Widget.Material3.Chip.Filter"
+                            style="@style/Widget.FuriLens.FilterChip"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:text="N3 · 367" />
 
                         <com.google.android.material.chip.Chip
                             android:id="@+id/chipChartN2"
-                            style="@style/Widget.Material3.Chip.Filter"
+                            style="@style/Widget.FuriLens.FilterChip"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:text="N2 · 367" />
 
                         <com.google.android.material.chip.Chip
                             android:id="@+id/chipChartN1"
-                            style="@style/Widget.Material3.Chip.Filter"
+                            style="@style/Widget.FuriLens.FilterChip"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:text="N1 · 985" />
@@ -965,14 +935,14 @@
                             android:layout_marginTop="6dp"
                             android:max="100"
                             android:progress="0"
-                            android:progressBackgroundTint="#222E42"
+                            android:progressBackgroundTint="@color/surface_elevated"
                             android:progressTint="@color/accent_emerald" />
 
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="6dp"
-                            android:text="Teal = found · Green ✓ = learned · Dim 🔒 = locked"
+                            android:text="Teal = found · Green ✓ = learned · Dim 🔒 = locked · Hold tile to multi-select"
                             android:textColor="@color/text_secondary"
                             android:textSize="11sp" />
                     </LinearLayout>
@@ -995,7 +965,7 @@
 
                         <com.google.android.material.chip.Chip
                             android:id="@+id/chipChartStatusAll"
-                            style="@style/Widget.Material3.Chip.Filter"
+                            style="@style/Widget.FuriLens.FilterChip"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:checked="true"
@@ -1003,26 +973,128 @@
 
                         <com.google.android.material.chip.Chip
                             android:id="@+id/chipChartStatusFound"
-                            style="@style/Widget.Material3.Chip.Filter"
+                            style="@style/Widget.FuriLens.FilterChip"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:text="Found" />
 
                         <com.google.android.material.chip.Chip
                             android:id="@+id/chipChartStatusLearned"
-                            style="@style/Widget.Material3.Chip.Filter"
+                            style="@style/Widget.FuriLens.FilterChip"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:text="Learned" />
 
                         <com.google.android.material.chip.Chip
                             android:id="@+id/chipChartStatusLocked"
-                            style="@style/Widget.Material3.Chip.Filter"
+                            style="@style/Widget.FuriLens.FilterChip"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:text="Locked" />
                     </com.google.android.material.chip.ChipGroup>
                 </HorizontalScrollView>
+
+                <com.google.android.material.card.MaterialCardView
+                    android:id="@+id/cardChartMultiSelect"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:visibility="gone"
+                    app:cardBackgroundColor="@color/banner_cyan_bg"
+                    app:cardCornerRadius="12dp"
+                    app:strokeColor="@color/accent_cyan"
+                    app:strokeWidth="1dp">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:padding="10dp">
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal">
+
+                            <TextView
+                                android:id="@+id/tvChartSelectedCount"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:text="1 kanji selected"
+                                android:textColor="@color/accent_cyan"
+                                android:textSize="13sp"
+                                android:textStyle="bold" />
+
+                            <com.google.android.material.button.MaterialButton
+                                android:id="@+id/btnChartSelectAllFound"
+                                style="@style/Widget.Material3.Button.TonalButton"
+                                android:layout_width="wrap_content"
+                                android:layout_height="32dp"
+                                android:layout_marginEnd="6dp"
+                                android:insetTop="0dp"
+                                android:insetBottom="0dp"
+                                android:minWidth="0dp"
+                                android:paddingStart="10dp"
+                                android:paddingEnd="10dp"
+                                android:text="Select Found"
+                                android:textSize="11sp" />
+
+                            <com.google.android.material.button.MaterialButton
+                                android:id="@+id/btnChartCancelSelect"
+                                style="@style/Widget.Material3.Button.TextButton"
+                                android:layout_width="wrap_content"
+                                android:layout_height="32dp"
+                                android:insetTop="0dp"
+                                android:insetBottom="0dp"
+                                android:minWidth="0dp"
+                                android:paddingStart="8dp"
+                                android:paddingEnd="8dp"
+                                android:text="Cancel"
+                                android:textColor="@color/text_secondary"
+                                android:textSize="11.5sp" />
+                        </LinearLayout>
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="6dp"
+                            android:orientation="horizontal">
+
+                            <com.google.android.material.button.MaterialButton
+                                android:id="@+id/btnChartApplyLearned"
+                                style="@style/Widget.Material3.Button.OutlinedButton"
+                                android:layout_width="0dp"
+                                android:layout_height="38dp"
+                                android:layout_weight="1"
+                                android:insetTop="0dp"
+                                android:insetBottom="0dp"
+                                android:text="Mark Learned ✓"
+                                android:textColor="@color/accent_emerald"
+                                android:textSize="12.5sp"
+                                android:textStyle="bold"
+                                app:backgroundTint="@color/accent_emerald_dim"
+                                app:cornerRadius="10dp"
+                                app:strokeColor="@color/accent_emerald" />
+
+                            <com.google.android.material.button.MaterialButton
+                                android:id="@+id/btnChartApplyLearning"
+                                style="@style/Widget.Material3.Button.TonalButton"
+                                android:layout_width="0dp"
+                                android:layout_height="38dp"
+                                android:layout_marginStart="8dp"
+                                android:layout_weight="1"
+                                android:insetTop="0dp"
+                                android:insetBottom="0dp"
+                                android:text="Mark Learning"
+                                android:textColor="@color/text_secondary"
+                                android:textSize="12.5sp"
+                                android:visibility="gone"
+                                app:cornerRadius="10dp" />
+                        </LinearLayout>
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
 
                 <FrameLayout
                     android:layout_width="match_parent"
@@ -1154,11 +1226,12 @@
                     android:layout_marginTop="14dp"
                     android:orientation="vertical">
 
+                    <!-- Above-the-fold Quick-Launch Preset Card -->
                     <com.google.android.material.card.MaterialCardView
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         app:cardBackgroundColor="@color/surface_card"
-                        app:cardCornerRadius="16dp"
+                        app:cardCornerRadius="14dp"
                         app:strokeColor="@color/surface_stroke"
                         app:strokeWidth="1dp">
 
@@ -1167,6 +1240,114 @@
                             android:layout_height="wrap_content"
                             android:orientation="vertical"
                             android:padding="16dp">
+
+                            <LinearLayout
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:gravity="center_vertical"
+                                android:orientation="horizontal">
+
+                                <TextView
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_weight="1"
+                                    android:text="Quick Launch"
+                                    android:textColor="@color/text_primary"
+                                    android:textSize="15sp"
+                                    android:textStyle="bold" />
+
+                                <TextView
+                                    android:id="@+id/tvQuizPresetMatched"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:background="@drawable/bg_status_pill"
+                                    android:fontFeatureSettings="tnum"
+                                    android:paddingStart="10dp"
+                                    android:paddingTop="4dp"
+                                    android:paddingEnd="10dp"
+                                    android:paddingBottom="4dp"
+                                    android:text="Checking pool..."
+                                    android:textColor="@color/accent_cyan"
+                                    android:textSize="11.5sp"
+                                    android:textStyle="bold" />
+                            </LinearLayout>
+
+                            <TextView
+                                android:id="@+id/tvQuizPresetSummary"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="8dp"
+                                android:text="Learning · Balanced · Reading (かな) · 10 questions"
+                                android:textColor="@color/text_secondary"
+                                android:textSize="13sp" />
+
+                            <TextView
+                                android:id="@+id/tvQuizPresetJlpt"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="3dp"
+                                android:text="JLPT: All levels"
+                                android:textColor="@color/text_muted"
+                                android:textSize="12sp" />
+
+                            <com.google.android.material.button.MaterialButton
+                                android:id="@+id/btnQuizStart"
+                                android:layout_width="match_parent"
+                                android:layout_height="50dp"
+                                android:layout_marginTop="14dp"
+                                android:text="Start Quiz"
+                                android:textSize="15sp"
+                                android:textStyle="bold"
+                                app:cornerRadius="12dp" />
+
+                            <com.google.android.material.button.MaterialButton
+                                android:id="@+id/btnToggleQuizCustomize"
+                                style="@style/Widget.Material3.Button.OutlinedButton"
+                                android:layout_width="match_parent"
+                                android:layout_height="40dp"
+                                android:layout_marginTop="8dp"
+                                android:insetTop="0dp"
+                                android:insetBottom="0dp"
+                                android:text="Customize Filters ▾"
+                                android:textColor="@color/text_secondary"
+                                android:textSize="12.5sp"
+                                app:cornerRadius="10dp"
+                                app:strokeColor="@color/surface_stroke" />
+
+                            <TextView
+                                android:id="@+id/tvQuizSetupHint"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="8dp"
+                                android:gravity="center"
+                                android:textColor="@color/accent_amber"
+                                android:textSize="12sp"
+                                android:visibility="gone" />
+                        </LinearLayout>
+                    </com.google.android.material.card.MaterialCardView>
+
+                    <!-- Collapsible Custom Filter Drawer -->
+                    <LinearLayout
+                        android:id="@+id/containerQuizCustomize"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:orientation="vertical"
+                        android:visibility="gone">
+
+                        <com.google.android.material.card.MaterialCardView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            app:cardBackgroundColor="@color/surface_card"
+                            app:cardCornerRadius="14dp"
+                            app:strokeColor="@color/surface_stroke"
+                            app:strokeWidth="1dp">
+
+                            <LinearLayout
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:orientation="vertical"
+                                android:padding="16dp">
 
                             <TextView
                                 android:layout_width="wrap_content"
@@ -1186,7 +1367,7 @@
 
                                 <com.google.android.material.chip.Chip
                                     android:id="@+id/chipQuizStatusLearning"
-                                    style="@style/Widget.Material3.Chip.Filter"
+                                    style="@style/Widget.FuriLens.FilterChip"
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
                                     android:checked="true"
@@ -1194,14 +1375,14 @@
 
                                 <com.google.android.material.chip.Chip
                                     android:id="@+id/chipQuizStatusLearned"
-                                    style="@style/Widget.Material3.Chip.Filter"
+                                    style="@style/Widget.FuriLens.FilterChip"
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
                                     android:text="Learned" />
 
                                 <com.google.android.material.chip.Chip
                                     android:id="@+id/chipQuizStatusAll"
-                                    style="@style/Widget.Material3.Chip.Filter"
+                                    style="@style/Widget.FuriLens.FilterChip"
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
                                     android:text="All" />
@@ -1226,7 +1407,7 @@
 
                                 <com.google.android.material.chip.Chip
                                     android:id="@+id/chipQuizFocusBalanced"
-                                    style="@style/Widget.Material3.Chip.Filter"
+                                    style="@style/Widget.FuriLens.FilterChip"
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
                                     android:checked="true"
@@ -1234,21 +1415,21 @@
 
                                 <com.google.android.material.chip.Chip
                                     android:id="@+id/chipQuizFocusRecent"
-                                    style="@style/Widget.Material3.Chip.Filter"
+                                    style="@style/Widget.FuriLens.FilterChip"
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
                                     android:text="Recent" />
 
                                 <com.google.android.material.chip.Chip
                                     android:id="@+id/chipQuizFocusMostSeen"
-                                    style="@style/Widget.Material3.Chip.Filter"
+                                    style="@style/Widget.FuriLens.FilterChip"
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
                                     android:text="Most Seen" />
 
                                 <com.google.android.material.chip.Chip
                                     android:id="@+id/chipQuizFocusMissed"
-                                    style="@style/Widget.Material3.Chip.Filter"
+                                    style="@style/Widget.FuriLens.FilterChip"
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
                                     android:text="Missed" />
@@ -1280,7 +1461,7 @@
 
                                 <com.google.android.material.chip.Chip
                                     android:id="@+id/chipJlptAll"
-                                    style="@style/Widget.Material3.Chip.Filter"
+                                    style="@style/Widget.FuriLens.FilterChip"
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
                                     android:checked="true"
@@ -1288,42 +1469,42 @@
 
                                 <com.google.android.material.chip.Chip
                                     android:id="@+id/chipJlptN5"
-                                    style="@style/Widget.Material3.Chip.Filter"
+                                    style="@style/Widget.FuriLens.FilterChip"
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
                                     android:text="N5" />
 
                                 <com.google.android.material.chip.Chip
                                     android:id="@+id/chipJlptN4"
-                                    style="@style/Widget.Material3.Chip.Filter"
+                                    style="@style/Widget.FuriLens.FilterChip"
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
                                     android:text="N4" />
 
                                 <com.google.android.material.chip.Chip
                                     android:id="@+id/chipJlptN3"
-                                    style="@style/Widget.Material3.Chip.Filter"
+                                    style="@style/Widget.FuriLens.FilterChip"
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
                                     android:text="N3" />
 
                                 <com.google.android.material.chip.Chip
                                     android:id="@+id/chipJlptN2"
-                                    style="@style/Widget.Material3.Chip.Filter"
+                                    style="@style/Widget.FuriLens.FilterChip"
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
                                     android:text="N2" />
 
                                 <com.google.android.material.chip.Chip
                                     android:id="@+id/chipJlptN1"
-                                    style="@style/Widget.Material3.Chip.Filter"
+                                    style="@style/Widget.FuriLens.FilterChip"
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
                                     android:text="N1" />
 
                                 <com.google.android.material.chip.Chip
                                     android:id="@+id/chipJlptOther"
-                                    style="@style/Widget.Material3.Chip.Filter"
+                                    style="@style/Widget.FuriLens.FilterChip"
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
                                     android:text="Other" />
@@ -1348,7 +1529,7 @@
 
                                 <com.google.android.material.chip.Chip
                                     android:id="@+id/chipQuizModeReading"
-                                    style="@style/Widget.Material3.Chip.Filter"
+                                    style="@style/Widget.FuriLens.FilterChip"
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
                                     android:checked="true"
@@ -1356,14 +1537,14 @@
 
                                 <com.google.android.material.chip.Chip
                                     android:id="@+id/chipQuizModeMeaning"
-                                    style="@style/Widget.Material3.Chip.Filter"
+                                    style="@style/Widget.FuriLens.FilterChip"
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
                                     android:text="Meaning (EN)" />
 
                                 <com.google.android.material.chip.Chip
                                     android:id="@+id/chipQuizModeMixed"
-                                    style="@style/Widget.Material3.Chip.Filter"
+                                    style="@style/Widget.FuriLens.FilterChip"
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
                                     android:text="Mixed" />
@@ -1388,7 +1569,7 @@
 
                                 <com.google.android.material.chip.Chip
                                     android:id="@+id/chipQuizStyleNormal"
-                                    style="@style/Widget.Material3.Chip.Filter"
+                                    style="@style/Widget.FuriLens.FilterChip"
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
                                     android:checked="true"
@@ -1396,7 +1577,7 @@
 
                                 <com.google.android.material.chip.Chip
                                     android:id="@+id/chipQuizStyleTimeAttack"
-                                    style="@style/Widget.Material3.Chip.Filter"
+                                    style="@style/Widget.FuriLens.FilterChip"
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
                                     android:text="⏱ Time Attack" />
@@ -1427,14 +1608,14 @@
 
                                     <com.google.android.material.chip.Chip
                                         android:id="@+id/chipCount5"
-                                        style="@style/Widget.Material3.Chip.Filter"
+                                        style="@style/Widget.FuriLens.FilterChip"
                                         android:layout_width="wrap_content"
                                         android:layout_height="wrap_content"
                                         android:text="5" />
 
                                     <com.google.android.material.chip.Chip
                                         android:id="@+id/chipCount10"
-                                        style="@style/Widget.Material3.Chip.Filter"
+                                        style="@style/Widget.FuriLens.FilterChip"
                                         android:layout_width="wrap_content"
                                         android:layout_height="wrap_content"
                                         android:checked="true"
@@ -1442,21 +1623,21 @@
 
                                     <com.google.android.material.chip.Chip
                                         android:id="@+id/chipCount20"
-                                        style="@style/Widget.Material3.Chip.Filter"
+                                        style="@style/Widget.FuriLens.FilterChip"
                                         android:layout_width="wrap_content"
                                         android:layout_height="wrap_content"
                                         android:text="20" />
 
                                     <com.google.android.material.chip.Chip
                                         android:id="@+id/chipCount30"
-                                        style="@style/Widget.Material3.Chip.Filter"
+                                        style="@style/Widget.FuriLens.FilterChip"
                                         android:layout_width="wrap_content"
                                         android:layout_height="wrap_content"
                                         android:text="30" />
 
                                     <com.google.android.material.chip.Chip
                                         android:id="@+id/chipCountAll"
-                                        style="@style/Widget.Material3.Chip.Filter"
+                                        style="@style/Widget.FuriLens.FilterChip"
                                         android:layout_width="wrap_content"
                                         android:layout_height="wrap_content"
                                         android:text="All" />
@@ -1496,14 +1677,14 @@
 
                                     <com.google.android.material.chip.Chip
                                         android:id="@+id/chipTime30"
-                                        style="@style/Widget.Material3.Chip.Filter"
+                                        style="@style/Widget.FuriLens.FilterChip"
                                         android:layout_width="wrap_content"
                                         android:layout_height="wrap_content"
                                         android:text="30s" />
 
                                     <com.google.android.material.chip.Chip
                                         android:id="@+id/chipTime60"
-                                        style="@style/Widget.Material3.Chip.Filter"
+                                        style="@style/Widget.FuriLens.FilterChip"
                                         android:layout_width="wrap_content"
                                         android:layout_height="wrap_content"
                                         android:checked="true"
@@ -1511,38 +1692,45 @@
 
                                     <com.google.android.material.chip.Chip
                                         android:id="@+id/chipTime90"
-                                        style="@style/Widget.Material3.Chip.Filter"
+                                        style="@style/Widget.FuriLens.FilterChip"
                                         android:layout_width="wrap_content"
                                         android:layout_height="wrap_content"
                                         android:text="90s" />
 
                                     <com.google.android.material.chip.Chip
                                         android:id="@+id/chipTime120"
-                                        style="@style/Widget.Material3.Chip.Filter"
+                                        style="@style/Widget.FuriLens.FilterChip"
                                         android:layout_width="wrap_content"
                                         android:layout_height="wrap_content"
                                         android:text="120s" />
                                 </com.google.android.material.chip.ChipGroup>
                             </LinearLayout>
-                        </LinearLayout>
-                    </com.google.android.material.card.MaterialCardView>
 
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/btnQuizStart"
-                        android:layout_width="match_parent"
-                        android:layout_height="52dp"
-                        android:layout_marginTop="14dp"
-                        android:text="Start Quiz"
-                        android:textSize="15sp"
-                        android:textStyle="bold"
-                        app:cornerRadius="14dp" />
+                            <View
+                                android:layout_width="match_parent"
+                                android:layout_height="1dp"
+                                android:layout_marginTop="12dp"
+                                android:background="@color/surface_stroke" />
 
-                    <TextView
-                        android:id="@+id/tvQuizSetupHint"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="6dp"
-                        android:gravity="center"
+                            <com.google.android.material.materialswitch.MaterialSwitch
+                                android:id="@+id/switchQuizSkipCorrect"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="10dp"
+                                android:checked="false"
+                                android:text="Skip words answered right"
+                                android:textColor="@color/text_primary"
+                                android:textSize="13.5sp" />
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="Hide kanji you already got right in past quizzes"
+                                android:textColor="@color/text_muted"
+                                android:textSize="11.5sp" />
+                            </LinearLayout>
+                        </com.google.android.material.card.MaterialCardView>
+                    </LinearLayout>
                         android:textColor="@color/text_muted"
                         android:textSize="12sp"
                         android:visibility="gone" />
@@ -2070,13 +2258,23 @@
                     android:textColor="@color/text_muted"
                     android:textSize="13sp" />
 
-                <!-- System & Permissions Card -->
+                <!-- GROUP 1: OVERLAY & FURIGANA -->
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="16dp"
+                    android:letterSpacing="0.08"
+                    android:text="OVERLAY &amp; FURIGANA"
+                    android:textColor="@color/text_muted"
+                    android:textSize="11sp"
+                    android:textStyle="bold" />
+
                 <com.google.android.material.card.MaterialCardView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="16dp"
+                    android:layout_marginTop="6dp"
                     app:cardBackgroundColor="@color/surface_card"
-                    app:cardCornerRadius="16dp"
+                    app:cardCornerRadius="14dp"
                     app:strokeColor="@color/surface_stroke"
                     app:strokeWidth="1dp">
 
@@ -2089,15 +2287,618 @@
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="System Status"
-                            android:textColor="@color/text_primary"
-                            android:textSize="15sp"
+                            android:text="App Theme"
+                            android:textColor="@color/text_secondary"
+                            android:textSize="13sp"
                             android:textStyle="bold" />
+
+                        <com.google.android.material.chip.ChipGroup
+                            android:id="@+id/chipGroupAppTheme"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="6dp"
+                            app:selectionRequired="true"
+                            app:singleSelection="true">
+
+                            <com.google.android.material.chip.Chip
+                                android:id="@+id/chipThemeSystem"
+                                style="@style/Widget.FuriLens.FilterChip"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="System" />
+
+                            <com.google.android.material.chip.Chip
+                                android:id="@+id/chipThemeLight"
+                                style="@style/Widget.FuriLens.FilterChip"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="Light" />
+
+                            <com.google.android.material.chip.Chip
+                                android:id="@+id/chipThemeDark"
+                                style="@style/Widget.FuriLens.FilterChip"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:checked="true"
+                                android:text="Dark" />
+                        </com.google.android.material.chip.ChipGroup>
+
+                        <View
+                            android:layout_width="match_parent"
+                            android:layout_height="1dp"
+                            android:layout_marginTop="10dp"
+                            android:layout_marginBottom="12dp"
+                            android:background="@color/surface_stroke" />
+
+                        <!-- Live Preview Box -->
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:background="@drawable/bg_status_pill"
+                            android:gravity="center"
+                            android:orientation="vertical"
+                            android:padding="14dp">
+
+                            <TextView
+                                android:id="@+id/tvPreviewRuby"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:background="@drawable/bg_reading_chip"
+                                android:paddingStart="6dp"
+                                android:paddingTop="1dp"
+                                android:paddingEnd="6dp"
+                                android:paddingBottom="1dp"
+                                android:text="はつぼしがくえん"
+                                android:textColor="@color/text_primary"
+                                android:textSize="12sp"
+                                android:textStyle="bold" />
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="3dp"
+                                android:text="初星学園"
+                                android:textColor="@color/text_primary"
+                                android:textSize="24sp"
+                                android:textStyle="bold" />
+                        </LinearLayout>
+
+                        <TextView
+                            android:id="@+id/tvFontSizeLabel"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="14dp"
+                            android:text="Furigana size: 100%"
+                            android:textColor="@color/text_secondary"
+                            android:textSize="14sp" />
+
+                        <com.google.android.material.slider.Slider
+                            android:id="@+id/sliderFontScale"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:stepSize="10"
+                            android:value="100"
+                            android:valueFrom="70"
+                            android:valueTo="150" />
+
+                        <com.google.android.material.materialswitch.MaterialSwitch
+                            android:id="@+id/switchPillBg"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="4dp"
+                            android:checked="true"
+                            android:text="Dark pill backdrop (slim text in tight lines)"
+                            android:textColor="@color/text_primary"
+                            android:textSize="14sp" />
+
+                        <com.google.android.material.materialswitch.MaterialSwitch
+                            android:id="@+id/switchHideMastered"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="4dp"
+                            android:checked="false"
+                            android:text="Hide furigana on learned kanji"
+                            android:textColor="@color/text_primary"
+                            android:textSize="14sp" />
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
+
+                <!-- GROUP 2: FLOATING BUBBLE -->
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="16dp"
+                    android:letterSpacing="0.08"
+                    android:text="FLOATING BUBBLE"
+                    android:textColor="@color/text_muted"
+                    android:textSize="11sp"
+                    android:textStyle="bold" />
+
+                <com.google.android.material.card.MaterialCardView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    app:cardBackgroundColor="@color/surface_card"
+                    app:cardCornerRadius="14dp"
+                    app:strokeColor="@color/surface_stroke"
+                    app:strokeWidth="1dp">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:padding="16dp">
+
+                        <com.furigana.overlay.BubblePreviewView
+                            android:id="@+id/bubblePreview"
+                            android:layout_width="match_parent"
+                            android:layout_height="156dp"
+                            android:layout_marginBottom="10dp" />
+
+                        <com.google.android.material.materialswitch.MaterialSwitch
+                            android:id="@+id/switchBubbleEdgeDock"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:checked="false"
+                            android:text="Snap bubble to screen edge (off = freely floating)"
+                            android:textColor="@color/text_primary"
+                            android:textSize="14sp" />
+
+                        <com.google.android.material.materialswitch.MaterialSwitch
+                            android:id="@+id/switchBubbleShowScan"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="4dp"
+                            android:checked="true"
+                            android:text="Show SCAN button under bubble"
+                            android:textColor="@color/text_primary"
+                            android:textSize="14sp" />
+
+                        <com.google.android.material.materialswitch.MaterialSwitch
+                            android:id="@+id/switchBubbleShowAuto"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="4dp"
+                            android:checked="true"
+                            android:text="Show AUTO badge (toggle auto-scan)"
+                            android:textColor="@color/text_primary"
+                            android:textSize="14sp" />
+
+                        <com.google.android.material.materialswitch.MaterialSwitch
+                            android:id="@+id/switchBubbleShowPeek"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="4dp"
+                            android:checked="true"
+                            android:text="Show PEEK badge (tap kanji for meaning &amp; audio)"
+                            android:textColor="@color/text_primary"
+                            android:textSize="14sp" />
+
+                        <com.google.android.material.materialswitch.MaterialSwitch
+                            android:id="@+id/switchBubbleShowEn"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="4dp"
+                            android:checked="true"
+                            android:text="Show EN badge (Full-English Cover mode)"
+                            android:textColor="@color/text_primary"
+                            android:textSize="14sp" />
+
+                        <TextView
+                            android:id="@+id/tvBubbleSizeLabel"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="10dp"
+                            android:text="Bubble size: 85%"
+                            android:textColor="@color/text_secondary"
+                            android:textSize="13.5sp" />
+
+                        <com.google.android.material.slider.Slider
+                            android:id="@+id/sliderBubbleScale"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:stepSize="5"
+                            android:value="85"
+                            android:valueFrom="70"
+                            android:valueTo="130" />
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
+
+                <!-- GROUP 3: SMART SCANNING & TRANSLATION -->
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="16dp"
+                    android:letterSpacing="0.08"
+                    android:text="SMART SCANNING &amp; TRANSLATION"
+                    android:textColor="@color/text_muted"
+                    android:textSize="11sp"
+                    android:textStyle="bold" />
+
+                <com.google.android.material.card.MaterialCardView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    app:cardBackgroundColor="@color/surface_card"
+                    app:cardCornerRadius="14dp"
+                    app:strokeColor="@color/surface_stroke"
+                    app:strokeWidth="1dp">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:padding="16dp">
+
+                        <com.google.android.material.materialswitch.MaterialSwitch
+                            android:id="@+id/switchEnglishOverlay"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:checked="false"
+                            android:text="Full-English cover mode (replace Japanese with EN)"
+                            android:textColor="@color/text_primary"
+                            android:textSize="14sp" />
+
+                        <com.google.android.material.materialswitch.MaterialSwitch
+                            android:id="@+id/switchEnUseOnline"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="4dp"
+                            android:checked="true"
+                            android:text="Online neural translation (much higher accuracy, offline fallback)"
+                            android:textColor="@color/text_primary"
+                            android:textSize="14sp" />
 
                         <LinearLayout
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_marginTop="12dp"
+                            android:layout_marginTop="8dp"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal">
+
+                            <TextView
+                                android:id="@+id/tvEnModelStatus"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:text="Offline JA→EN model: Checking..."
+                                android:textColor="@color/text_secondary"
+                                android:textSize="13sp" />
+
+                            <com.google.android.material.button.MaterialButton
+                                android:id="@+id/btnDownloadEnModel"
+                                style="@style/Widget.Material3.Button.TonalButton"
+                                android:layout_width="wrap_content"
+                                android:layout_height="34dp"
+                                android:insetTop="0dp"
+                                android:insetBottom="0dp"
+                                android:text="Download"
+                                android:textSize="11.5sp" />
+                        </LinearLayout>
+
+                        <View
+                            android:layout_width="match_parent"
+                            android:layout_height="1dp"
+                            android:layout_marginTop="10dp"
+                            android:background="@color/surface_stroke" />
+
+                        <com.google.android.material.materialswitch.MaterialSwitch
+                            android:id="@+id/switchEnUseGemini"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="8dp"
+                            android:checked="false"
+                            android:text="Use Gemini AI for EN Cover (BYOK · offline fallback)"
+                            android:textColor="@color/text_primary"
+                            android:textSize="14sp" />
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="6dp"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal">
+
+                            <TextView
+                                android:id="@+id/tvGeminiKeyStatus"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:text="Gemini API key: Not set (uses offline model)"
+                                android:textColor="@color/text_muted"
+                                android:textSize="12.5sp" />
+
+                            <com.google.android.material.button.MaterialButton
+                                android:id="@+id/btnSetGeminiKey"
+                                style="@style/Widget.Material3.Button.OutlinedButton"
+                                android:layout_width="wrap_content"
+                                android:layout_height="34dp"
+                                android:insetTop="0dp"
+                                android:insetBottom="0dp"
+                                android:text="Set Key"
+                                android:textSize="11.5sp"
+                                app:cornerRadius="10dp"
+                                app:strokeColor="@color/surface_stroke" />
+                        </LinearLayout>
+
+                        <View
+                            android:layout_width="match_parent"
+                            android:layout_height="1dp"
+                            android:layout_marginTop="10dp"
+                            android:background="@color/surface_stroke" />
+
+                        <com.google.android.material.materialswitch.MaterialSwitch
+                            android:id="@+id/switchEventDriven"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="8dp"
+                            android:checked="true"
+                            android:text="Scan only when screen changes (no timer)"
+                            android:textColor="@color/text_primary"
+                            android:textSize="14sp" />
+
+                        <TextView
+                            android:id="@+id/tvIntervalLabel"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="6dp"
+                            android:text="Timer interval: off (scanning on screen change only)"
+                            android:textColor="@color/text_secondary"
+                            android:textSize="13sp" />
+
+                        <com.google.android.material.slider.Slider
+                            android:id="@+id/sliderInterval"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:stepSize="1"
+                            android:value="5"
+                            android:valueFrom="3"
+                            android:valueTo="20" />
+
+                        <com.google.android.material.materialswitch.MaterialSwitch
+                            android:id="@+id/switchAutoDefault"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="4dp"
+                            android:checked="true"
+                            android:text="Start with Auto-Scan enabled"
+                            android:textColor="@color/text_primary"
+                            android:textSize="14sp" />
+
+                        <com.google.android.material.materialswitch.MaterialSwitch
+                            android:id="@+id/switchSaveVocab"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="4dp"
+                            android:checked="true"
+                            android:text="Save detected kanji &amp; English to Word List"
+                            android:textColor="@color/text_primary"
+                            android:textSize="14sp" />
+
+                        <com.google.android.material.materialswitch.MaterialSwitch
+                            android:id="@+id/switchColorBoost"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="4dp"
+                            android:checked="true"
+                            android:text="Boost colored game headers"
+                            android:textColor="@color/text_primary"
+                            android:textSize="14sp" />
+
+                        <com.google.android.material.materialswitch.MaterialSwitch
+                            android:id="@+id/switchFocusZone"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="4dp"
+                            android:checked="false"
+                            android:text="Focus Scan Zone (only scan custom dialogue box)"
+                            android:textColor="@color/text_primary"
+                            android:textSize="14sp" />
+
+                        <com.google.android.material.materialswitch.MaterialSwitch
+                            android:id="@+id/switchAppFilter"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="4dp"
+                            android:checked="false"
+                            android:text="Only auto-scan selected apps (saves battery)"
+                            android:textColor="@color/text_primary"
+                            android:textSize="14sp" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnSelectApps"
+                            style="@style/Widget.Material3.Button.OutlinedButton"
+                            android:layout_width="match_parent"
+                            android:layout_height="40dp"
+                            android:layout_marginTop="6dp"
+                            android:insetTop="0dp"
+                            android:insetBottom="0dp"
+                            android:text="Choose Active Apps (0 selected)"
+                            android:textSize="12sp"
+                            app:cornerRadius="10dp"
+                            app:strokeColor="@color/surface_stroke" />
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="8dp"
+                            android:orientation="horizontal">
+
+                            <com.google.android.material.button.MaterialButton
+                                android:id="@+id/btnAdjustZone"
+                                style="@style/Widget.Material3.Button.TonalButton"
+                                android:layout_width="0dp"
+                                android:layout_height="40dp"
+                                android:layout_marginEnd="6dp"
+                                android:layout_weight="1"
+                                android:insetTop="0dp"
+                                android:insetBottom="0dp"
+                                android:text="Adjust Focus Zone"
+                                android:textSize="12sp"
+                                app:cornerRadius="10dp" />
+
+                            <com.google.android.material.button.MaterialButton
+                                android:id="@+id/btnAddCustomName"
+                                style="@style/Widget.Material3.Button.OutlinedButton"
+                                android:layout_width="0dp"
+                                android:layout_height="40dp"
+                                android:layout_marginStart="6dp"
+                                android:layout_weight="1"
+                                android:insetTop="0dp"
+                                android:insetBottom="0dp"
+                                android:text="+ Custom Reading"
+                                android:textSize="12sp"
+                                app:cornerRadius="10dp"
+                                app:strokeColor="@color/surface_stroke" />
+                        </LinearLayout>
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
+
+                <!-- GROUP 4: QUIZ & GRADUATION -->
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="16dp"
+                    android:letterSpacing="0.08"
+                    android:text="QUIZ &amp; GRADUATION"
+                    android:textColor="@color/text_muted"
+                    android:textSize="11sp"
+                    android:textStyle="bold" />
+
+                <com.google.android.material.card.MaterialCardView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    app:cardBackgroundColor="@color/surface_card"
+                    app:cardCornerRadius="14dp"
+                    app:strokeColor="@color/surface_stroke"
+                    app:strokeWidth="1dp">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:padding="16dp">
+
+                        <com.google.android.material.materialswitch.MaterialSwitch
+                            android:id="@+id/switchQuizSuggestLearned"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:checked="true"
+                            android:text="Suggest &quot;Mark Learned&quot; at end of quiz"
+                            android:textColor="@color/text_primary"
+                            android:textSize="14sp" />
+
+                        <LinearLayout
+                            android:id="@+id/containerQuizGradThreshold"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="8dp"
+                            android:orientation="vertical">
+
+                            <LinearLayout
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:gravity="center_vertical"
+                                android:orientation="horizontal">
+
+                                <TextView
+                                    android:id="@+id/tvQuizGradThresholdLabel"
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_weight="1"
+                                    android:text="Streak needed: 3× right in a row"
+                                    android:textColor="@color/text_secondary"
+                                    android:textSize="13.5sp" />
+
+                                <EditText
+                                    android:id="@+id/etQuizGradThreshold"
+                                    android:layout_width="56dp"
+                                    android:layout_height="36dp"
+                                    android:background="@drawable/bg_status_pill"
+                                    android:gravity="center"
+                                    android:importantForAutofill="no"
+                                    android:inputType="number"
+                                    android:maxLength="2"
+                                    android:maxLines="1"
+                                    android:paddingStart="6dp"
+                                    android:paddingEnd="6dp"
+                                    android:text="3"
+                                    android:textColor="@color/text_primary"
+                                    android:textSize="14sp"
+                                    android:textStyle="bold" />
+                            </LinearLayout>
+
+                            <com.google.android.material.slider.Slider
+                                android:id="@+id/sliderQuizGradThreshold"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:stepSize="1"
+                                android:value="3"
+                                android:valueFrom="1"
+                                android:valueTo="10" />
+                        </LinearLayout>
+
+                        <View
+                            android:layout_width="match_parent"
+                            android:layout_height="1dp"
+                            android:layout_marginTop="8dp"
+                            android:background="@color/surface_stroke" />
+
+                        <com.google.android.material.materialswitch.MaterialSwitch
+                            android:id="@+id/switchSettingsQuizSkipCorrect"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="8dp"
+                            android:checked="false"
+                            android:text="Skip words already answered right in Quiz"
+                            android:textColor="@color/text_primary"
+                            android:textSize="14sp" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnQuizResetAnswered"
+                            style="@style/Widget.Material3.Button.OutlinedButton"
+                            android:layout_width="match_parent"
+                            android:layout_height="40dp"
+                            android:layout_marginTop="6dp"
+                            android:insetTop="0dp"
+                            android:insetBottom="0dp"
+                            android:text="Reset Answered-Right Progress"
+                            android:textSize="12sp"
+                            app:cornerRadius="10dp"
+                            app:strokeColor="@color/surface_stroke" />
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
+
+                <!-- GROUP 5: ENGINE & PERMISSIONS -->
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="16dp"
+                    android:letterSpacing="0.08"
+                    android:text="ENGINE &amp; PERMISSIONS"
+                    android:textColor="@color/text_muted"
+                    android:textSize="11sp"
+                    android:textStyle="bold" />
+
+                <com.google.android.material.card.MaterialCardView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    app:cardBackgroundColor="@color/surface_card"
+                    app:cardCornerRadius="14dp"
+                    app:strokeColor="@color/surface_stroke"
+                    app:strokeWidth="1dp">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:padding="16dp">
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
                             android:gravity="center_vertical"
                             android:orientation="horizontal">
 
@@ -2159,457 +2960,13 @@
                     </LinearLayout>
                 </com.google.android.material.card.MaterialCardView>
 
-                <!-- Appearance & Live Preview Card -->
-                <com.google.android.material.card.MaterialCardView
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="14dp"
-                    app:cardBackgroundColor="@color/surface_card"
-                    app:cardCornerRadius="16dp"
-                    app:strokeColor="@color/surface_stroke"
-                    app:strokeWidth="1dp">
-
-                    <LinearLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:orientation="vertical"
-                        android:padding="16dp">
-
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="Furigana Appearance"
-                            android:textColor="@color/text_primary"
-                            android:textSize="15sp"
-                            android:textStyle="bold" />
-
-                        <!-- Live Preview Box -->
-                        <LinearLayout
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="12dp"
-                            android:background="@drawable/bg_status_pill"
-                            android:gravity="center"
-                            android:orientation="vertical"
-                            android:padding="14dp">
-
-                            <TextView
-                                android:id="@+id/tvPreviewRuby"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:background="@drawable/bg_reading_chip"
-                                android:paddingStart="6dp"
-                                android:paddingTop="1dp"
-                                android:paddingEnd="6dp"
-                                android:paddingBottom="1dp"
-                                android:text="はつぼしがくえん"
-                                android:textColor="@color/text_primary"
-                                android:textSize="12sp"
-                                android:textStyle="bold" />
-
-                            <TextView
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:layout_marginTop="3dp"
-                                android:text="初星学園"
-                                android:textColor="@color/text_primary"
-                                android:textSize="24sp"
-                                android:textStyle="bold" />
-                        </LinearLayout>
-
-                        <TextView
-                            android:id="@+id/tvFontSizeLabel"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="14dp"
-                            android:text="Furigana size: 100%"
-                            android:textColor="@color/text_secondary"
-                            android:textSize="14sp" />
-
-                        <com.google.android.material.slider.Slider
-                            android:id="@+id/sliderFontScale"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:stepSize="10"
-                            android:value="100"
-                            android:valueFrom="70"
-                            android:valueTo="150" />
-
-                        <com.google.android.material.materialswitch.MaterialSwitch
-                            android:id="@+id/switchPillBg"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="6dp"
-                            android:checked="true"
-                            android:text="Dark pill backdrop (auto-switches to slim text in tight lines)"
-                            android:textColor="@color/text_primary"
-                            android:textSize="14sp" />
-
-                        <com.google.android.material.materialswitch.MaterialSwitch
-                            android:id="@+id/switchHideMastered"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="6dp"
-                            android:checked="false"
-                            android:text="Hide furigana on learned kanji (graduate mastered words)"
-                            android:textColor="@color/text_primary"
-                            android:textSize="14sp" />
-
-                        <com.google.android.material.materialswitch.MaterialSwitch
-                            android:id="@+id/switchEnglishOverlay"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="6dp"
-                            android:checked="false"
-                            android:text="Full-English overlay mode (covers Japanese text with English)"
-                            android:textColor="@color/text_primary"
-                            android:textSize="14sp" />
-
-                        <LinearLayout
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="8dp"
-                            android:gravity="center_vertical"
-                            android:orientation="horizontal">
-
-                            <TextView
-                                android:id="@+id/tvEnModelStatus"
-                                android:layout_width="0dp"
-                                android:layout_height="wrap_content"
-                                android:layout_weight="1"
-                                android:text="Offline JA→EN model: Checking..."
-                                android:textColor="@color/text_secondary"
-                                android:textSize="13sp" />
-
-                            <com.google.android.material.button.MaterialButton
-                                android:id="@+id/btnDownloadEnModel"
-                                style="@style/Widget.Material3.Button.TonalButton"
-                                android:layout_width="wrap_content"
-                                android:layout_height="34dp"
-                                android:insetTop="0dp"
-                                android:insetBottom="0dp"
-                                android:text="Download"
-                                android:textSize="11.5sp" />
-                        </LinearLayout>
-                    </LinearLayout>
-                </com.google.android.material.card.MaterialCardView>
-
-                <!-- Floating Bubble Customization Card -->
-                <com.google.android.material.card.MaterialCardView
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="14dp"
-                    app:cardBackgroundColor="@color/surface_card"
-                    app:cardCornerRadius="16dp"
-                    app:strokeColor="@color/surface_stroke"
-                    app:strokeWidth="1dp">
-
-                    <LinearLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:orientation="vertical"
-                        android:padding="16dp">
-
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="Floating Bubble"
-                            android:textColor="@color/text_primary"
-                            android:textSize="15sp"
-                            android:textStyle="bold" />
-
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="2dp"
-                            android:text="Choose which quick badges stay visible in-game"
-                            android:textColor="@color/text_muted"
-                            android:textSize="12sp" />
-
-                        <com.google.android.material.materialswitch.MaterialSwitch
-                            android:id="@+id/switchBubbleShowAuto"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="8dp"
-                            android:checked="true"
-                            android:text="Show AUTO badge (toggle auto-scan)"
-                            android:textColor="@color/text_primary"
-                            android:textSize="14sp" />
-
-                        <com.google.android.material.materialswitch.MaterialSwitch
-                            android:id="@+id/switchBubbleShowPeek"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="4dp"
-                            android:checked="true"
-                            android:text="Show PEEK badge (tap kanji for meaning &amp; audio)"
-                            android:textColor="@color/text_primary"
-                            android:textSize="14sp" />
-
-                        <com.google.android.material.materialswitch.MaterialSwitch
-                            android:id="@+id/switchBubbleShowEn"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="4dp"
-                            android:checked="true"
-                            android:text="Show EN badge (switch Furigana / Full-English)"
-                            android:textColor="@color/text_primary"
-                            android:textSize="14sp" />
-
-                        <com.google.android.material.materialswitch.MaterialSwitch
-                            android:id="@+id/switchBubbleCompact"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="4dp"
-                            android:checked="false"
-                            android:text="Compact bubble size (smaller circle &amp; tighter badges)"
-                            android:textColor="@color/text_primary"
-                            android:textSize="14sp" />
-                    </LinearLayout>
-                </com.google.android.material.card.MaterialCardView>
-
-                <!-- Scanning & Database Card -->
-                <com.google.android.material.card.MaterialCardView
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="14dp"
-                    app:cardBackgroundColor="@color/surface_card"
-                    app:cardCornerRadius="16dp"
-                    app:strokeColor="@color/surface_stroke"
-                    app:strokeWidth="1dp">
-
-                    <LinearLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:orientation="vertical"
-                        android:padding="16dp">
-
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="Scan &amp; Logging Behavior"
-                            android:textColor="@color/text_primary"
-                            android:textSize="15sp"
-                            android:textStyle="bold" />
-
-                        <com.google.android.material.materialswitch.MaterialSwitch
-                            android:id="@+id/switchEventDriven"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="10dp"
-                            android:checked="true"
-                            android:text="Scan only when screen changes (no timer)"
-                            android:textColor="@color/text_primary"
-                            android:textSize="14sp" />
-
-                        <TextView
-                            android:id="@+id/tvIntervalLabel"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="8dp"
-                            android:text="Timer interval: off (scanning on screen change only)"
-                            android:textColor="@color/text_secondary"
-                            android:textSize="13sp" />
-
-                        <com.google.android.material.slider.Slider
-                            android:id="@+id/sliderInterval"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:stepSize="1"
-                            android:value="5"
-                            android:valueFrom="3"
-                            android:valueTo="20" />
-
-                        <com.google.android.material.materialswitch.MaterialSwitch
-                            android:id="@+id/switchAutoDefault"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="6dp"
-                            android:checked="true"
-                            android:text="Start with Auto-Scan enabled"
-                            android:textColor="@color/text_primary"
-                            android:textSize="14sp" />
-
-                        <com.google.android.material.materialswitch.MaterialSwitch
-                            android:id="@+id/switchSaveVocab"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="6dp"
-                            android:checked="true"
-                            android:text="Save detected kanji &amp; English to Word List"
-                            android:textColor="@color/text_primary"
-                            android:textSize="14sp" />
-
-                        <com.google.android.material.materialswitch.MaterialSwitch
-                            android:id="@+id/switchColorBoost"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="6dp"
-                            android:checked="true"
-                            android:text="Boost colored game headers (orange/pink stylized text)"
-                            android:textColor="@color/text_primary"
-                            android:textSize="14sp" />
-
-                        <com.google.android.material.materialswitch.MaterialSwitch
-                            android:id="@+id/switchFocusZone"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="6dp"
-                            android:checked="false"
-                            android:text="Focus Scan Zone (only scan custom dialogue/card box)"
-                            android:textColor="@color/text_primary"
-                            android:textSize="14sp" />
-
-                        <com.google.android.material.materialswitch.MaterialSwitch
-                            android:id="@+id/switchAppFilter"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="6dp"
-                            android:checked="false"
-                            android:text="Only auto-scan selected apps (saves battery)"
-                            android:textColor="@color/text_primary"
-                            android:textSize="14sp" />
-
-                        <com.google.android.material.button.MaterialButton
-                            android:id="@+id/btnSelectApps"
-                            style="@style/Widget.Material3.Button.OutlinedButton"
-                            android:layout_width="match_parent"
-                            android:layout_height="40dp"
-                            android:layout_marginTop="6dp"
-                            android:insetTop="0dp"
-                            android:insetBottom="0dp"
-                            android:text="Choose Active Apps (0 selected)"
-                            android:textSize="12sp"
-                            app:cornerRadius="10dp" />
-
-                        <LinearLayout
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="10dp"
-                            android:orientation="horizontal">
-
-                            <com.google.android.material.button.MaterialButton
-                                android:id="@+id/btnAdjustZone"
-                                style="@style/Widget.Material3.Button.TonalButton"
-                                android:layout_width="0dp"
-                                android:layout_height="40dp"
-                                android:layout_marginEnd="6dp"
-                                android:layout_weight="1"
-                                android:insetTop="0dp"
-                                android:insetBottom="0dp"
-                                android:text="Adjust Focus Zone"
-                                android:textSize="12sp"
-                                app:cornerRadius="10dp" />
-
-                            <com.google.android.material.button.MaterialButton
-                                android:id="@+id/btnAddCustomName"
-                                style="@style/Widget.Material3.Button.OutlinedButton"
-                                android:layout_width="0dp"
-                                android:layout_height="40dp"
-                                android:layout_marginStart="6dp"
-                                android:layout_weight="1"
-                                android:insetTop="0dp"
-                                android:insetBottom="0dp"
-                                android:text="+ Custom Reading"
-                                android:textSize="12sp"
-                                app:cornerRadius="10dp" />
-                        </LinearLayout>
-                    </LinearLayout>
-                </com.google.android.material.card.MaterialCardView>
-
-                <!-- Kanji Quiz Preferences Card -->
-                <com.google.android.material.card.MaterialCardView
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="14dp"
-                    app:cardBackgroundColor="@color/surface_card"
-                    app:cardCornerRadius="16dp"
-                    app:strokeColor="@color/surface_stroke"
-                    app:strokeWidth="1dp">
-
-                    <LinearLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:orientation="vertical"
-                        android:padding="16dp">
-
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="Kanji Quiz Preferences"
-                            android:textColor="@color/text_primary"
-                            android:textSize="15sp"
-                            android:textStyle="bold" />
-
-                        <com.google.android.material.materialswitch.MaterialSwitch
-                            android:id="@+id/switchQuizSuggestLearned"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="8dp"
-                            android:checked="true"
-                            android:text="Suggest &quot;Mark Learned&quot; at end of quiz"
-                            android:textColor="@color/text_primary"
-                            android:textSize="14sp" />
-
-                        <LinearLayout
-                            android:id="@+id/containerQuizGradThreshold"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="8dp"
-                            android:orientation="vertical">
-
-                            <LinearLayout
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
-                                android:gravity="center_vertical"
-                                android:orientation="horizontal">
-
-                                <TextView
-                                    android:id="@+id/tvQuizGradThresholdLabel"
-                                    android:layout_width="0dp"
-                                    android:layout_height="wrap_content"
-                                    android:layout_weight="1"
-                                    android:text="Streak needed: 3× right in a row"
-                                    android:textColor="@color/text_secondary"
-                                    android:textSize="13.5sp" />
-
-                                <EditText
-                                    android:id="@+id/etQuizGradThreshold"
-                                    android:layout_width="56dp"
-                                    android:layout_height="36dp"
-                                    android:background="@drawable/bg_status_pill"
-                                    android:gravity="center"
-                                    android:importantForAutofill="no"
-                                    android:inputType="number"
-                                    android:maxLength="2"
-                                    android:maxLines="1"
-                                    android:paddingStart="6dp"
-                                    android:paddingEnd="6dp"
-                                    android:text="3"
-                                    android:textColor="@color/text_primary"
-                                    android:textSize="14sp"
-                                    android:textStyle="bold" />
-                            </LinearLayout>
-
-                            <com.google.android.material.slider.Slider
-                                android:id="@+id/sliderQuizGradThreshold"
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
-                                android:stepSize="1"
-                                android:value="3"
-                                android:valueFrom="1"
-                                android:valueTo="10" />
-                        </LinearLayout>
-                    </LinearLayout>
-                </com.google.android.material.card.MaterialCardView>
-
                 <!-- Quick Controls Cheat Sheet -->
                 <com.google.android.material.card.MaterialCardView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="14dp"
                     app:cardBackgroundColor="@color/surface_card"
-                    app:cardCornerRadius="16dp"
+                    app:cardCornerRadius="14dp"
                     app:strokeColor="@color/surface_stroke"
                     app:strokeWidth="1dp">
 
@@ -2624,7 +2981,7 @@
                             android:layout_height="wrap_content"
                             android:text="In-Game Bubble Controls"
                             android:textColor="@color/text_primary"
-                            android:textSize="15sp"
+                            android:textSize="14.5sp"
                             android:textStyle="bold" />
 
                         <TextView
@@ -2632,9 +2989,9 @@
                             android:layout_height="wrap_content"
                             android:layout_marginTop="8dp"
                             android:lineSpacingExtra="4dp"
-                            android:text="• Tap あ/EN bubble: Scan screen right now\n• Long-press bubble: Clear overlay off screen\n• Drag bubble: Move anywhere, or drop on bottom ✕ Close to stop\n• Tap AUTO badge: Toggle auto-scan ON/OFF\n• Tap PEEK badge: Tap any kanji for English, audio, or Fix Reading (drag popup to peek underneath)\n• Tap EN badge: Switch between Furigana &amp; Full-English cover mode\n• Word List &amp; Quiz: Mark words Learned to graduate them from furigana"
+                            android:text="• Tap edge handle: Expand quick bar (Scan · Auto · Peek · EN)\n• Tap expanded Scan or long-press handle: Scan now / Clear overlay\n• Drag handle: Move along edges or drop on bottom ✕ Close\n• Tap PEEK badge: Tap any kanji for meaning, audio, or Fix Reading\n• Tap EN badge: Switch between Furigana &amp; Full-English Cover"
                             android:textColor="@color/text_secondary"
-                            android:textSize="13sp" />
+                            android:textSize="12.5sp" />
                     </LinearLayout>
                 </com.google.android.material.card.MaterialCardView>
 
@@ -2643,12 +3000,17 @@
     </FrameLayout>
 
     <!-- Sleek Bottom Navigation -->
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:background="@color/surface_stroke" />
+
     <com.google.android.material.bottomnavigation.BottomNavigationView
         android:id="@+id/bottomNav"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:background="@color/surface_card"
-        app:itemActiveIndicatorStyle="@style/Widget.Material3.BottomNavigationView.ActiveIndicator"
+        app:itemActiveIndicatorStyle="@style/Widget.FuriLens.BottomNavIndicator"
         app:itemIconTint="@color/nav_item_color"
         app:itemTextColor="@color/nav_item_color"
         app:menu="@menu/bottom_nav_menu" />

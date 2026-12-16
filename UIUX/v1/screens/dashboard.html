@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SCR-01: Home Dashboard — FuriLens UI/UX v1</title>
+  <link rel="stylesheet" href="../css/tokens.css">
+  <link rel="stylesheet" href="../css/base.css">
+  <link rel="stylesheet" href="../css/components.css">
+</head>
+<body>
+  <div class="doc-shell">
+    <header class="doc-topbar">
+      <div class="doc-topbar-inner">
+        <a href="../index.html" class="brand-mark">
+          <span class="brand-icon">あ</span>
+          <span>FuriLens UI/UX <span style="color:var(--text-muted);font-weight:500">v1 Reference</span></span>
+        </a>
+        <nav class="doc-nav">
+          <a href="../index.html">Overview</a>
+          <a href="dashboard.html" class="active">Home</a>
+          <a href="vocab.html">Library</a>
+          <a href="quiz.html">Quiz</a>
+          <a href="settings.html">Settings</a>
+          <a href="overlay-bubble.html">Bubble &amp; Peek</a>
+          <button type="button" class="btn btn-secondary btn-sm" data-theme-toggle>Theme: Sumi Dark</button>
+        </nav>
+      </div>
+    </header>
+
+    <main class="doc-main">
+      <div class="preview-stage">
+        <!-- Phone Mockup (390dp) -->
+        <div class="phone-frame">
+          <div class="android-statusbar">
+            <span>14:50</span>
+            <span>5G+ · 89%</span>
+          </div>
+
+          <div class="phone-scroll">
+            <div class="app-header">
+              <div>
+                <div class="app-title">FuriLens</div>
+                <div class="app-subtitle">Japanese immersion · Offline ready</div>
+              </div>
+              <span class="pill-badge learned"><span class="dot"></span>Persistent</span>
+            </div>
+
+            <!-- Compact Overlay Control Bar -->
+            <div class="overlay-bar">
+              <div>
+                <div style="font-weight:700;font-size:13.5px">Game Overlay Ready</div>
+                <div style="font-size:11.5px;color:var(--text-secondary)">Accessibility active · Screen-lock safe</div>
+              </div>
+              <button type="button" class="overlay-cta">Start</button>
+            </div>
+
+            <!-- Phase 3 · Slice 1: Due SRS Review Banner -->
+            <div class="srs-banner">
+              <div>
+                <div style="font-weight:700;font-size:13px;color:var(--accent-primary)">14 SRS Reviews Due</div>
+                <div style="font-size:11.5px;color:var(--text-secondary)">Smarter spaced intervals · Est. 2 min</div>
+              </div>
+              <a href="quiz.html" class="btn btn-primary btn-sm">Review &rarr;</a>
+            </div>
+
+            <!-- Unified Divided 2x2 KPI Card + Mastery Footer -->
+            <div class="m3-card-tight">
+              <div class="kpi-matrix" style="border:none;border-radius:0">
+                <div class="kpi-cell">
+                  <div class="kpi-label">Words Discovered</div>
+                  <div class="kpi-val num">3,258</div>
+                  <div class="kpi-delta positive num">+32 today</div>
+                </div>
+                <div class="kpi-cell">
+                  <div class="kpi-label">Unique Kanji</div>
+                  <div class="kpi-val num">1,460</div>
+                  <div class="kpi-delta num">379 seen · +6 new</div>
+                </div>
+                <div class="kpi-cell">
+                  <div class="kpi-label">Seen Today</div>
+                  <div class="kpi-val num">414</div>
+                  <div class="kpi-delta">words read</div>
+                </div>
+                <div class="kpi-cell">
+                  <div class="kpi-label">Total Encounters</div>
+                  <div class="kpi-val num">41,439</div>
+                  <div class="kpi-delta">in-game scans</div>
+                </div>
+              </div>
+              <div style="padding:10px 14px;border-top:1px solid var(--border-hairline);background:var(--surface-elevated)">
+                <div class="flex justify-between items-center" style="font-size:12px">
+                  <span style="font-weight:600">Mastery · 166 learned</span>
+                  <span class="num" style="color:var(--semantic-learned);font-weight:700">5%</span>
+                </div>
+                <div style="height:5px;background:var(--bg-canvas);border-radius:999px;margin-top:6px;overflow:hidden">
+                  <div style="width:16%;height:100%;background:var(--semantic-learned);border-radius:999px"></div>
+                </div>
+                <div class="num" style="margin-top:6px;font-size:11px;color:var(--text-muted)">
+                  N5: 110 · N4: 94 · N3: 196 · N2: 142 · N1: 118
+                </div>
+              </div>
+            </div>
+
+            <!-- 7-Day Activity Chart (Words Seen | Learned | New Kanji) -->
+            <div class="m3-card" data-dashboard-chart>
+              <div class="flex justify-between items-center" style="margin-bottom:8px">
+                <div>
+                  <div style="font-weight:700;font-size:14px">7-Day Reading Activity</div>
+                  <div style="font-size:11.5px;color:var(--text-muted)" data-chart-subtitle>Words encountered per day</div>
+                </div>
+              </div>
+
+              <div class="segmented-control">
+                <button type="button" class="seg-btn active" data-chart-mode="words">Words Seen</button>
+                <button type="button" class="seg-btn" data-chart-mode="learned">Learned</button>
+                <button type="button" class="seg-btn" data-chart-mode="new_kanji">New Kanji</button>
+              </div>
+
+              <div class="chart-bars" data-chart-bars></div>
+            </div>
+
+            <!-- Top Focus Words -->
+            <div class="m3-card-tight">
+              <div class="flex justify-between items-center" style="padding:12px 14px;border-bottom:1px solid var(--border-hairline)">
+                <div>
+                  <div style="font-weight:700;font-size:14px">Focus Words Next</div>
+                  <div style="font-size:11.5px;color:var(--text-muted)">Highest frequency still unlearned</div>
+                </div>
+                <a href="vocab.html" style="font-size:12px;font-weight:600">See all &rarr;</a>
+              </div>
+              <div class="row-item">
+                <div>
+                  <div class="flex items-center gap-2">
+                    <span class="jp" style="font-size:16px;font-weight:700">説</span>
+                    <span class="reading-chip jp">せつ</span>
+                    <span class="num" style="font-size:11px;color:var(--text-muted)">×754</span>
+                  </div>
+                  <div style="font-size:12px;color:var(--text-secondary);margin-top:2px">theory; doctrine; opinion</div>
+                </div>
+                <button type="button" class="know-btn" data-know-toggle>Mark Learned</button>
+              </div>
+              <div class="row-item">
+                <div>
+                  <div class="flex items-center gap-2">
+                    <span class="jp" style="font-size:16px;font-weight:700">線</span>
+                    <span class="reading-chip jp">せん</span>
+                    <span class="num" style="font-size:11px;color:var(--text-muted)">×579</span>
+                  </div>
+                  <div style="font-size:12px;color:var(--text-secondary);margin-top:2px">line; stripe; stria</div>
+                </div>
+                <button type="button" class="know-btn" data-know-toggle>Mark Learned</button>
+              </div>
+              <div class="row-item">
+                <div>
+                  <div class="flex items-center gap-2">
+                    <span class="jp" style="font-size:16px;font-weight:700">早送り</span>
+                    <span class="reading-chip jp">はやおくり</span>
+                    <span class="num" style="font-size:11px;color:var(--text-muted)">×571</span>
+                  </div>
+                  <div style="font-size:12px;color:var(--text-secondary);margin-top:2px">fast-forward</div>
+                </div>
+                <button type="button" class="know-btn" data-know-toggle>Mark Learned</button>
+              </div>
+            </div>
+          </div>
+
+          <nav class="android-bottom-nav">
+            <a href="dashboard.html" class="nav-dest active"><span class="nav-pill">⌂</span><span>Home</span></a>
+            <a href="vocab.html" class="nav-dest"><span class="nav-pill">▤</span><span>Library</span></a>
+            <a href="quiz.html" class="nav-dest"><span class="nav-pill">◎</span><span>Quiz</span></a>
+            <a href="settings.html" class="nav-dest"><span class="nav-pill">⚙</span><span>Settings</span></a>
+          </nav>
+        </div>
+
+        <!-- Design Notes -->
+        <aside class="flex-col gap-3">
+          <div class="panel">
+            <div class="section-label">SCR-01 · Home Dashboard &amp; Phase 3 SRS</div>
+            <h2 style="font-size:19px;margin-bottom:8px">Calm hierarchy + SRS review prompt</h2>
+            <p style="color:var(--text-secondary);line-height:1.55">
+              Instead of 4 separate multi-colored cards + a giant Start button, the top summarizes overlay readiness in a single compact row, surfaces a calm <strong>SRS Reviews Due</strong> banner right underneath when cards are due, and combines all 4 KPIs into one hairline-divided <code>2×2</code> card.
+            </p>
+          </div>
+          <div class="panel">
+            <div class="section-label">Try It Here</div>
+            <ul style="margin:0;padding-left:18px;color:var(--text-secondary);display:flex;flex-direction:column;gap:8px">
+              <li>Tap <strong>Review &rarr;</strong> on the Phase 3 SRS banner to jump straight into a prioritized quiz session.</li>
+              <li>Switch the <strong>7-Day Reading Activity</strong> segmented control between <strong>Words Seen</strong>, <strong>Learned</strong>, and <strong>New Kanji</strong>.</li>
+              <li>Tap <strong>Mark Learned</strong> on Focus rows or toggle Sumi Dark vs Washi Light at top-right.</li>
+            </ul>
+          </div>
+        </aside>
+      </div>
+    </main>
+  </div>
+  <script src="../js/ui.js"></script>
+</body>
+</html>

@@ -9,14 +9,17 @@ import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
-import android.widget.LinearLayout
+import android.widget.FrameLayout
 import android.widget.TextView
 import kotlin.math.abs
 
 /**
- * Compact, draggable floating pill with:
- * - Main "あ" button: Tap = Scan Now, Long-Press = Clear Overlay, Drag = Move anywhere
- * - Compact "AUTO" badge: Tap = Toggle Auto-Scan ON/OFF
+ * Smart freely-floating radial controller:
+ * - Collapsed: sleek scalable circular "あ/EN" button with an optional persistent "SCAN" pill right beneath it.
+ * - Tap "あ/EN": toggles radial toggle pills ("AUTO", "PEEK", "EN", plus "Scan" if bottom pill is hidden)
+ *   around the circle, staying open until tapped again, automatically shifting away from screen edges & corners so no pill is ever clipped.
+ * - Tap "SCAN": triggers immediate scan cleanly without collapsing the radial menu.
+ * - Drag circle: moves freely anywhere on screen and stays where placed.
  */
 @SuppressLint("ViewConstructor")
 class FloatingBubbleView(
@@ -28,112 +31,341 @@ class FloatingBubbleView(
     private val onEnglishToggled: () -> Unit = {},
     private val onDragStart: () -> Unit = {},
     private val onDragBy: (dx: Int, dy: Int, rawX: Float, rawY: Float) -> Unit,
-    private val onDragEnd: (rawX: Float, rawY: Float) -> Unit = { _, _ -> }
-) : LinearLayout(context) {
+    private val onDragEnd: (rawX: Float, rawY: Float) -> Unit = { _, _ -> },
+    private val onRequestWindowRelayout: (winX: Int, winY: Int, winW: Int, winH: Int) -> Unit = { _, _, _, _ -> }
+) : FrameLayout(context) {
 
     private val density = context.resources.displayMetrics.density
     private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
-    private var dimmedForInactiveApp = false
-    private var isCompact = false
-    private var isEnModeActive = false
 
+    private var dimmedForInactiveApp = false
+    private var bubbleScale = OverlayPrefs.getBubbleScale(context)
+    private var isEnModeActive = false
+    private var isAutoActive = false
+    private var isPeekActive = false
+    private var isScanning = false
+    private var showBottomScanPref = OverlayPrefs.isShowScanPill(context)
+    private var showAutoPref = OverlayPrefs.isShowAutoBadge(context)
+    private var showPeekPref = OverlayPrefs.isShowPeekBadge(context)
+    private var showEnPref = OverlayPrefs.isShowEnglishBadge(context)
+    private var isExpanded = false
+
+    private var anchorCenterX = 120f
+    private var anchorCenterY = 400f
+    private var screenW = context.resources.displayMetrics.widthPixels
+    private var screenH = context.resources.displayMetrics.heightPixels
+    private var topInsetPx = (32 * density).toInt()
+
+    private val handleContainer: FrameLayout
     private val scanButton: TextView
+    private val statusDot: View
+    private val bottomScanBtn: TextView
+    private val quickScanBtn: TextView
     private val autoBadge: TextView
     private val peekBadge: TextView
     private val enBadge: TextView
 
-    private val scanBg = GradientDrawable().apply {
+    private val handleBg = GradientDrawable().apply {
         shape = GradientDrawable.OVAL
-        setColor(Color.argb(230, 15, 23, 42))
-        setStroke((2f * density).toInt(), Color.parseColor("#38BDF8"))
+        setColor(Color.argb(238, 18, 21, 27))
+        setStroke((1.4f * density).toInt(), Color.parseColor("#38BDF8"))
+    }
+
+    private val statusDotBg = GradientDrawable().apply {
+        shape = GradientDrawable.OVAL
+        setColor(Color.TRANSPARENT)
+    }
+
+    private val bottomScanBg = GradientDrawable().apply {
+        shape = GradientDrawable.RECTANGLE
+        cornerRadius = 11f * density
+        setColor(Color.argb(240, 17, 37, 51))
+        setStroke((1.1f * density).toInt(), Color.parseColor("#38BDF8"))
+    }
+
+    private val quickScanBg = GradientDrawable().apply {
+        shape = GradientDrawable.RECTANGLE
+        cornerRadius = 14f * density
+        setColor(Color.parseColor("#112533"))
+        setStroke((1.1f * density).toInt(), Color.parseColor("#38BDF8"))
     }
 
     private val autoBg = GradientDrawable().apply {
         shape = GradientDrawable.RECTANGLE
-        cornerRadius = 10f * density
-        setColor(Color.argb(220, 30, 41, 59))
-        setStroke((1.2f * density).toInt(), Color.parseColor("#475569"))
+        cornerRadius = 14f * density
+        setColor(Color.argb(238, 18, 21, 27))
+        setStroke((1.0f * density).toInt(), Color.parseColor("#242933"))
     }
 
     private val peekBg = GradientDrawable().apply {
         shape = GradientDrawable.RECTANGLE
-        cornerRadius = 10f * density
-        setColor(Color.argb(220, 30, 41, 59))
-        setStroke((1.2f * density).toInt(), Color.parseColor("#475569"))
+        cornerRadius = 14f * density
+        setColor(Color.argb(238, 18, 21, 27))
+        setStroke((1.0f * density).toInt(), Color.parseColor("#242933"))
     }
 
     private val enBg = GradientDrawable().apply {
         shape = GradientDrawable.RECTANGLE
-        cornerRadius = 10f * density
-        setColor(Color.argb(220, 30, 41, 59))
-        setStroke((1.2f * density).toInt(), Color.parseColor("#475569"))
+        cornerRadius = 14f * density
+        setColor(Color.argb(238, 18, 21, 27))
+        setStroke((1.0f * density).toInt(), Color.parseColor("#242933"))
     }
 
     init {
-        orientation = VERTICAL
-        gravity = Gravity.CENTER_HORIZONTAL
-        alpha = 0.84f
+        clipChildren = false
+        clipToPadding = false
+        alpha = 0.88f
 
-        val bubbleSize = (46 * density).toInt()
+        handleContainer = FrameLayout(context).apply {
+            elevation = 6f * density
+            background = handleBg
+        }
+
         scanButton = TextView(context).apply {
             text = "あ"
-            textSize = 18f
+            textSize = 15.5f
             typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.WHITE)
+            setTextColor(Color.parseColor("#F3F5F8"))
             gravity = Gravity.CENTER
-            background = scanBg
-            elevation = 6f * density
-            layoutParams = LayoutParams(bubbleSize, bubbleSize)
+            layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
+            )
         }
 
-        autoBadge = TextView(context).apply {
-            text = "AUTO"
-            textSize = 9.5f
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.parseColor("#CBD5E1"))
-            gravity = Gravity.CENTER
-            background = autoBg
-            setPadding((7 * density).toInt(), (2.5f * density).toInt(), (7 * density).toInt(), (2.5f * density).toInt())
-            layoutParams = LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply {
-                topMargin = (4 * density).toInt()
+        val dotSize = (5.5f * density).toInt()
+        statusDot = View(context).apply {
+            background = statusDotBg
+            visibility = View.GONE
+            layoutParams = FrameLayout.LayoutParams(dotSize, dotSize).apply {
+                gravity = Gravity.BOTTOM or Gravity.END
+                bottomMargin = (4.5f * density).toInt()
+                marginEnd = (4.5f * density).toInt()
             }
-            setOnClickListener { onAutoToggled() }
         }
 
-        peekBadge = TextView(context).apply {
-            text = "PEEK"
-            textSize = 9.0f
+        handleContainer.addView(scanButton)
+        handleContainer.addView(statusDot)
+
+        bottomScanBtn = TextView(context).apply {
+            text = "SCAN"
+            textSize = 8.5f
             typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.parseColor("#CBD5E1"))
+            setTextColor(Color.parseColor("#38BDF8"))
             gravity = Gravity.CENTER
-            background = peekBg
-            setPadding((7 * density).toInt(), (2.5f * density).toInt(), (7 * density).toInt(), (2.5f * density).toInt())
-            layoutParams = LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply {
-                topMargin = (3 * density).toInt()
+            background = bottomScanBg
+            elevation = 5f * density
+            visibility = if (showBottomScanPref) View.VISIBLE else View.GONE
+            setOnClickListener {
+                onScanClicked()
             }
-            setOnClickListener { onPeekToggled() }
         }
 
-        enBadge = TextView(context).apply {
-            text = "EN"
-            textSize = 9.0f
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.parseColor("#CBD5E1"))
-            gravity = Gravity.CENTER
-            background = enBg
-            setPadding((7 * density).toInt(), (2.5f * density).toInt(), (7 * density).toInt(), (2.5f * density).toInt())
-            layoutParams = LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply {
-                topMargin = (3 * density).toInt()
-            }
-            setOnClickListener { onEnglishToggled() }
+        quickScanBtn = createSatellitePill("Scan", Color.parseColor("#38BDF8"), quickScanBg) {
+            onScanClicked()
+        }
+        autoBadge = createSatellitePill("AUTO", Color.parseColor("#9CA3AF"), autoBg) {
+            onAutoToggled()
+        }
+        peekBadge = createSatellitePill("PEEK", Color.parseColor("#9CA3AF"), peekBg) {
+            onPeekToggled()
+        }
+        enBadge = createSatellitePill("EN", Color.parseColor("#9CA3AF"), enBg) {
+            onEnglishToggled()
         }
 
-        addView(scanButton)
+        addView(quickScanBtn)
         addView(autoBadge)
         addView(peekBadge)
         addView(enBadge)
+        addView(bottomScanBtn)
+        addView(handleContainer)
 
         setupDragAndTap()
+        updateHandleDot()
+        recomputeAndApplyLayout(notifyWindow = false)
+    }
+
+    private fun createSatellitePill(
+        label: String,
+        textColor: Int,
+        bg: GradientDrawable,
+        onClick: () -> Unit
+    ): TextView = TextView(context).apply {
+        text = label
+        textSize = 9.5f
+        typeface = Typeface.DEFAULT_BOLD
+        setTextColor(textColor)
+        gravity = Gravity.CENTER
+        background = bg
+        elevation = 5f * density
+        visibility = View.GONE
+        setOnClickListener { onClick() }
+    }
+
+    private fun centerDiameterPx(): Float = 44f * bubbleScale * density
+    private fun bottomScanWidthPx(): Float = if (showBottomScanPref) 42f * bubbleScale * density else 0f
+    private fun bottomScanHeightPx(): Float = if (showBottomScanPref) 18.5f * bubbleScale * density else 0f
+    private fun bottomScanGapPx(): Float = if (showBottomScanPref) 2.5f * bubbleScale * density else 0f
+    private fun satWidthPx(): Float = 45f * bubbleScale * density
+    private fun satHeightPx(): Float = 24f * bubbleScale * density
+    private fun orbitRadiusPx(): Float = 47f * bubbleScale * density
+    private fun shadowPadPx(): Float = 4f * density
+
+    fun getCollapsedBounds(
+        cx: Float = anchorCenterX,
+        cy: Float = anchorCenterY,
+        widthPx: Int = screenW,
+        heightPx: Int = screenH
+    ): RadialLayoutResult = RadialBubbleLayout.compute(
+        anchorCenterX = cx,
+        anchorCenterY = cy,
+        screenW = widthPx,
+        screenH = heightPx,
+        topInsetPx = topInsetPx,
+        centerDiameterPx = centerDiameterPx(),
+        orbitRadiusPx = orbitRadiusPx(),
+        satWidthPx = satWidthPx(),
+        satHeightPx = satHeightPx(),
+        satelliteCount = 0,
+        expanded = false,
+        marginPx = 8f * density,
+        shadowPadPx = shadowPadPx(),
+        bottomScanWidthPx = bottomScanWidthPx(),
+        bottomScanHeightPx = bottomScanHeightPx(),
+        bottomScanGapPx = bottomScanGapPx()
+    )
+
+    fun setScreenMetrics(widthPx: Int, heightPx: Int, statusBarPx: Int) {
+        screenW = widthPx
+        screenH = heightPx
+        topInsetPx = statusBarPx
+        if (isExpanded) {
+            recomputeAndApplyLayout(notifyWindow = true)
+        }
+    }
+
+    fun setAnchorCenter(centerX: Float, centerY: Float, widthPx: Int = screenW, heightPx: Int = screenH) {
+        anchorCenterX = centerX
+        anchorCenterY = centerY
+        screenW = widthPx
+        screenH = heightPx
+        recomputeAndApplyLayout(notifyWindow = false)
+    }
+
+    fun collapseIfExpanded() {
+        if (isExpanded) {
+            setExpanded(false)
+        }
+    }
+
+    private fun getActiveSatellites(): List<TextView> {
+        val list = ArrayList<TextView>(4)
+        if (!showBottomScanPref) list.add(quickScanBtn)
+        if (showAutoPref) list.add(autoBadge)
+        if (showPeekPref) list.add(peekBadge)
+        if (showEnPref) list.add(enBadge)
+        return list
+    }
+
+    private fun recomputeAndApplyLayout(notifyWindow: Boolean) {
+        val centerDiameter = centerDiameterPx()
+        val bsW = bottomScanWidthPx()
+        val bsH = bottomScanHeightPx()
+        val bsGap = bottomScanGapPx()
+        val satW = satWidthPx()
+        val satH = satHeightPx()
+        val orbitRadius = orbitRadiusPx()
+        val margin = 8f * density
+        val shadowPad = shadowPadPx()
+
+        val activeSats = getActiveSatellites()
+        val result = RadialBubbleLayout.compute(
+            anchorCenterX = anchorCenterX,
+            anchorCenterY = anchorCenterY,
+            screenW = screenW,
+            screenH = screenH,
+            topInsetPx = topInsetPx,
+            centerDiameterPx = centerDiameter,
+            orbitRadiusPx = orbitRadius,
+            satWidthPx = satW,
+            satHeightPx = satH,
+            satelliteCount = activeSats.size,
+            expanded = isExpanded,
+            marginPx = margin,
+            shadowPadPx = shadowPad,
+            bottomScanWidthPx = bsW,
+            bottomScanHeightPx = bsH,
+            bottomScanGapPx = bsGap
+        )
+
+        if (notifyWindow) {
+            onRequestWindowRelayout(
+                result.windowLeft,
+                result.windowTop,
+                result.windowWidth,
+                result.windowHeight
+            )
+        }
+
+        val cSize = kotlin.math.round(centerDiameter).toInt()
+        val cLp = (handleContainer.layoutParams as? LayoutParams) ?: LayoutParams(cSize, cSize)
+        cLp.width = cSize
+        cLp.height = cSize
+        cLp.leftMargin = kotlin.math.round(result.centerLocalX - centerDiameter * 0.5f).toInt()
+        cLp.topMargin = kotlin.math.round(result.centerLocalY - centerDiameter * 0.5f).toInt()
+        handleContainer.layoutParams = cLp
+
+        val bLoc = result.bottomScanLocal
+        if (showBottomScanPref && bLoc != null) {
+            val bw = kotlin.math.round(bsW).toInt()
+            val bh = kotlin.math.round(bsH).toInt()
+            val bLp = (bottomScanBtn.layoutParams as? LayoutParams) ?: LayoutParams(bw, bh)
+            bLp.width = bw
+            bLp.height = bh
+            bLp.leftMargin = kotlin.math.round(bLoc.centerX - bsW * 0.5f).toInt()
+            bLp.topMargin = kotlin.math.round(bLoc.centerY - bsH * 0.5f).toInt()
+            bottomScanBtn.layoutParams = bLp
+            bottomScanBtn.textSize = (8.8f * bubbleScale).coerceIn(7.2f, 11.5f)
+            bottomScanBtn.visibility = View.VISIBLE
+        } else {
+            bottomScanBtn.visibility = View.GONE
+        }
+
+        val allSats = listOf(quickScanBtn, autoBadge, peekBadge, enBadge)
+        allSats.forEach { it.visibility = View.GONE }
+
+        if (isExpanded) {
+            val sW = kotlin.math.round(satW).toInt()
+            val sH = kotlin.math.round(satH).toInt()
+            for (i in activeSats.indices) {
+                val satView = activeSats[i]
+                val pt = result.satelliteLocals.getOrNull(i) ?: continue
+                val lp = (satView.layoutParams as? LayoutParams) ?: LayoutParams(sW, sH)
+                lp.width = sW
+                lp.height = sH
+                lp.leftMargin = kotlin.math.round(pt.centerX - satW * 0.5f).toInt()
+                lp.topMargin = kotlin.math.round(pt.centerY - satH * 0.5f).toInt()
+                satView.layoutParams = lp
+                satView.textSize = (9.8f * bubbleScale).coerceIn(8.0f, 12.5f)
+                satView.visibility = View.VISIBLE
+            }
+        }
+        requestLayout()
+    }
+
+    private fun setExpanded(expanded: Boolean) {
+        if (isExpanded == expanded) return
+        isExpanded = expanded
+        recomputeAndApplyLayout(notifyWindow = true)
+        if (expanded) {
+            for (sat in getActiveSatellites()) {
+                sat.scaleX = 0.78f
+                sat.scaleY = 0.78f
+                sat.alpha = 0f
+                sat.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(130L).start()
+            }
+        }
     }
 
     @SuppressLint("ClickableViewAccessibility")
@@ -148,11 +380,12 @@ class FloatingBubbleView(
         val longPressRunnable = Runnable {
             if (!dragging) {
                 longPressFired = true
+                if (isExpanded) setExpanded(false)
                 onClearLongPressed()
             }
         }
 
-        scanButton.setOnTouchListener { v, event ->
+        handleContainer.setOnTouchListener { v, event ->
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     alpha = 1.0f
@@ -171,6 +404,7 @@ class FloatingBubbleView(
                     if (!dragging && (abs(totalDx) > touchSlop || abs(totalDy) > touchSlop)) {
                         dragging = true
                         v.removeCallbacks(longPressRunnable)
+                        if (isExpanded) setExpanded(false)
                         onDragStart()
                     }
                     if (dragging) {
@@ -184,17 +418,21 @@ class FloatingBubbleView(
                 }
                 MotionEvent.ACTION_UP -> {
                     v.removeCallbacks(longPressRunnable)
-                    alpha = if (dimmedForInactiveApp) 0.36f else 0.84f
+                    alpha = if (dimmedForInactiveApp) 0.36f else 0.88f
                     if (dragging) {
                         onDragEnd(event.rawX, event.rawY)
                     } else if (!longPressFired) {
-                        onScanClicked()
+                        if (getActiveSatellites().isNotEmpty()) {
+                            setExpanded(!isExpanded)
+                        } else {
+                            onScanClicked()
+                        }
                     }
                     true
                 }
                 MotionEvent.ACTION_CANCEL -> {
                     v.removeCallbacks(longPressRunnable)
-                    alpha = if (dimmedForInactiveApp) 0.36f else 0.84f
+                    alpha = if (dimmedForInactiveApp) 0.36f else 0.88f
                     if (dragging) {
                         onDragEnd(event.rawX, event.rawY)
                     }
@@ -205,115 +443,119 @@ class FloatingBubbleView(
         }
     }
 
+    private fun updateHandleDot() {
+        val dotColor = when {
+            isEnModeActive -> Color.parseColor("#A78BFA")
+            isPeekActive -> Color.parseColor("#FBBF24")
+            isAutoActive -> Color.parseColor("#34D399")
+            else -> Color.TRANSPARENT
+        }
+        if (dotColor == Color.TRANSPARENT) {
+            statusDot.visibility = View.GONE
+        } else {
+            statusDotBg.setColor(dotColor)
+            statusDot.visibility = View.VISIBLE
+        }
+    }
+
+    private fun updateCenterLabelSize() {
+        scanButton.textSize = when {
+            isEnModeActive -> (13.5f * bubbleScale).coerceIn(10.5f, 18f)
+            else -> (16.5f * bubbleScale).coerceIn(13f, 21f)
+        }
+    }
+
     fun setAppDimmed(dimmed: Boolean) {
         dimmedForInactiveApp = dimmed
-        alpha = if (dimmed) 0.36f else 0.84f
+        alpha = if (dimmed) 0.36f else 0.88f
     }
 
     fun setScanningState(scanning: Boolean) {
+        isScanning = scanning
         if (scanning) {
-            scanBg.setStroke((2.5f * density).toInt(), Color.parseColor("#FBBF24"))
+            handleBg.setStroke((2.0f * density).toInt(), Color.parseColor("#FBBF24"))
             scanButton.setTextColor(Color.parseColor("#FBBF24"))
+            bottomScanBtn.setTextColor(Color.parseColor("#FBBF24"))
         } else {
-            scanBg.setStroke((2f * density).toInt(), Color.parseColor("#38BDF8"))
-            scanButton.setTextColor(Color.WHITE)
+            handleBg.setStroke(
+                (1.4f * density).toInt(),
+                if (isEnModeActive) Color.parseColor("#A78BFA") else Color.parseColor("#38BDF8")
+            )
+            scanButton.setTextColor(Color.parseColor("#F3F5F8"))
+            bottomScanBtn.setTextColor(Color.parseColor("#38BDF8"))
         }
     }
 
     fun setAutoState(enabled: Boolean) {
+        isAutoActive = enabled
         if (enabled) {
-            autoBg.setColor(Color.argb(235, 6, 78, 59))
-            autoBg.setStroke((1.5f * density).toInt(), Color.parseColor("#34D399"))
-            autoBadge.setTextColor(Color.parseColor("#A7F3D0"))
+            autoBg.setColor(Color.parseColor("#0D2B22"))
+            autoBg.setStroke((1.1f * density).toInt(), Color.parseColor("#34D399"))
+            autoBadge.setTextColor(Color.parseColor("#34D399"))
             autoBadge.text = "AUTO ●"
         } else {
-            autoBg.setColor(Color.argb(220, 30, 41, 59))
-            autoBg.setStroke((1.2f * density).toInt(), Color.parseColor("#475569"))
-            autoBadge.setTextColor(Color.parseColor("#94A3B8"))
+            autoBg.setColor(Color.argb(238, 18, 21, 27))
+            autoBg.setStroke((1.0f * density).toInt(), Color.parseColor("#242933"))
+            autoBadge.setTextColor(Color.parseColor("#9CA3AF"))
             autoBadge.text = "AUTO"
         }
+        updateHandleDot()
     }
 
     fun setPeekState(enabled: Boolean) {
+        isPeekActive = enabled
         if (enabled) {
-            peekBg.setColor(Color.argb(240, 69, 44, 10))
-            peekBg.setStroke((1.5f * density).toInt(), Color.parseColor("#FBBF24"))
-            peekBadge.setTextColor(Color.parseColor("#FDE68A"))
+            peekBg.setColor(Color.parseColor("#2A2110"))
+            peekBg.setStroke((1.1f * density).toInt(), Color.parseColor("#FBBF24"))
+            peekBadge.setTextColor(Color.parseColor("#FBBF24"))
             peekBadge.text = "PEEK ●"
         } else {
-            peekBg.setColor(Color.argb(220, 30, 41, 59))
-            peekBg.setStroke((1.2f * density).toInt(), Color.parseColor("#475569"))
-            peekBadge.setTextColor(Color.parseColor("#94A3B8"))
+            peekBg.setColor(Color.argb(238, 18, 21, 27))
+            peekBg.setStroke((1.0f * density).toInt(), Color.parseColor("#242933"))
+            peekBadge.setTextColor(Color.parseColor("#9CA3AF"))
             peekBadge.text = "PEEK"
         }
-    }
-
-    fun applyAppearancePrefs(
-        showAuto: Boolean,
-        showPeek: Boolean,
-        showEnglish: Boolean,
-        compact: Boolean
-    ) {
-        isCompact = compact
-        autoBadge.visibility = if (showAuto) View.VISIBLE else View.GONE
-        peekBadge.visibility = if (showPeek) View.VISIBLE else View.GONE
-        enBadge.visibility = if (showEnglish) View.VISIBLE else View.GONE
-
-        val circlePx = ((if (compact) 38f else 46f) * density).toInt()
-        (scanButton.layoutParams as? LayoutParams)?.let { lp ->
-            lp.width = circlePx
-            lp.height = circlePx
-            scanButton.layoutParams = lp
-        }
-        scanButton.textSize = when {
-            isEnModeActive -> if (compact) 12.5f else 14.5f
-            else -> if (compact) 15f else 18f
-        }
-
-        val padH = ((if (compact) 5.5f else 7f) * density).toInt()
-        val padV = ((if (compact) 1.5f else 2.5f) * density).toInt()
-        val autoGap = ((if (compact) 2f else 4f) * density).toInt()
-        val badgeGap = ((if (compact) 2f else 3f) * density).toInt()
-
-        autoBadge.setPadding(padH, padV, padH, padV)
-        autoBadge.textSize = if (compact) 8.5f else 9.5f
-        (autoBadge.layoutParams as? LayoutParams)?.let { lp ->
-            lp.topMargin = autoGap
-            autoBadge.layoutParams = lp
-        }
-
-        peekBadge.setPadding(padH, padV, padH, padV)
-        peekBadge.textSize = if (compact) 8.0f else 9.0f
-        (peekBadge.layoutParams as? LayoutParams)?.let { lp ->
-            lp.topMargin = badgeGap
-            peekBadge.layoutParams = lp
-        }
-
-        enBadge.setPadding(padH, padV, padH, padV)
-        enBadge.textSize = if (compact) 8.0f else 9.0f
-        (enBadge.layoutParams as? LayoutParams)?.let { lp ->
-            lp.topMargin = badgeGap
-            enBadge.layoutParams = lp
-        }
-        requestLayout()
+        updateHandleDot()
     }
 
     fun setEnglishModeState(enabled: Boolean) {
         isEnModeActive = enabled
         if (enabled) {
-            enBg.setColor(Color.argb(240, 49, 27, 94))
-            enBg.setStroke((1.5f * density).toInt(), Color.parseColor("#A78BFA"))
+            enBg.setColor(Color.parseColor("#23193E"))
+            enBg.setStroke((1.1f * density).toInt(), Color.parseColor("#A78BFA"))
             enBadge.setTextColor(Color.parseColor("#DDD6FE"))
             enBadge.text = "EN ●"
             scanButton.text = "EN"
-            scanButton.textSize = if (isCompact) 12.5f else 14.5f
         } else {
-            enBg.setColor(Color.argb(220, 30, 41, 59))
-            enBg.setStroke((1.2f * density).toInt(), Color.parseColor("#475569"))
-            enBadge.setTextColor(Color.parseColor("#94A3B8"))
+            enBg.setColor(Color.argb(238, 18, 21, 27))
+            enBg.setStroke((1.0f * density).toInt(), Color.parseColor("#242933"))
+            enBadge.setTextColor(Color.parseColor("#9CA3AF"))
             enBadge.text = "EN"
             scanButton.text = "あ"
-            scanButton.textSize = if (isCompact) 15f else 18f
         }
+        if (!isScanning) {
+            handleBg.setStroke(
+                (1.4f * density).toInt(),
+                if (enabled) Color.parseColor("#A78BFA") else Color.parseColor("#38BDF8")
+            )
+        }
+        updateCenterLabelSize()
+        updateHandleDot()
+    }
+
+    fun applyAppearancePrefs(
+        showScan: Boolean,
+        showAuto: Boolean,
+        showPeek: Boolean,
+        showEnglish: Boolean,
+        scale: Float
+    ) {
+        showBottomScanPref = showScan
+        showAutoPref = showAuto
+        showPeekPref = showPeek
+        showEnPref = showEnglish
+        bubbleScale = scale.coerceIn(0.70f, 1.30f)
+        updateCenterLabelSize()
+        recomputeAndApplyLayout(notifyWindow = true)
     }
 }

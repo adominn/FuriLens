@@ -68,7 +68,8 @@ object FuriganaEngine {
         scaleY: Float,
         excludeRects: List<RectF> = emptyList(),
         offsetX: Float = 0f,
-        offsetY: Float = 0f
+        offsetY: Float = 0f,
+        ignoreTopPx: Float = 0f
     ): ScanResult = withContext(Dispatchers.Default) {
         val visionText = recognizeText(bitmap)
         val tokenizer = getTokenizer()
@@ -100,6 +101,11 @@ object FuriganaEngine {
                     }
 
                 if (tightBox != null) {
+                    if (ignoreTopPx > 0f &&
+                        (tightBox.bottom <= ignoreTopPx || tightBox.top < ignoreTopPx * 0.85f)
+                    ) {
+                        continue
+                    }
                     if (isOwnOverlayArtifact(tightBox, excludeRects)) {
                         continue
                     }
@@ -112,15 +118,48 @@ object FuriganaEngine {
                     allLineBoxes.add(tightBox)
                     val lineTxt = line.text.trim()
                     if (lineTxt.isNotEmpty()) {
-                        rawLineRegions.add(
-                            BoxRegion(
-                                text = lineTxt,
-                                left = tightBox.left,
-                                top = tightBox.top,
-                                right = tightBox.right,
-                                bottom = tightBox.bottom
+                        val isVerticalLine = detectVerticalLine(line, lineSymbols)
+                        if (!isVerticalLine && lineSymbols.isNotEmpty()) {
+                            val symBoxes = ArrayList<BoxRegion>(lineSymbols.size)
+                            for (sym in lineSymbols) {
+                                val sb = sym.boundingBox ?: continue
+                                val st = sym.text
+                                if (st.isEmpty() || st[0].isWhitespace()) continue
+                                symBoxes.add(
+                                    BoxRegion(
+                                        text = st,
+                                        left = sb.left * scaleX + offsetX,
+                                        top = sb.top * scaleY + offsetY,
+                                        right = sb.right * scaleX + offsetX,
+                                        bottom = sb.bottom * scaleY + offsetY
+                                    )
+                                )
+                            }
+                            val splitSegments = splitLineByHorizontalGaps(symBoxes)
+                            if (splitSegments.isNotEmpty()) {
+                                rawLineRegions.addAll(splitSegments)
+                            } else {
+                                rawLineRegions.add(
+                                    BoxRegion(
+                                        text = lineTxt,
+                                        left = tightBox.left,
+                                        top = tightBox.top,
+                                        right = tightBox.right,
+                                        bottom = tightBox.bottom
+                                    )
+                                )
+                            }
+                        } else {
+                            rawLineRegions.add(
+                                BoxRegion(
+                                    text = lineTxt,
+                                    left = tightBox.left,
+                                    top = tightBox.top,
+                                    right = tightBox.right,
+                                    bottom = tightBox.bottom
+                                )
                             )
-                        )
+                        }
                     }
                 }
                 validLines.add(Pair(line, lineSymbols))
@@ -130,7 +169,8 @@ object FuriganaEngine {
         val blockRegions = mergeTextRegions(rawLineRegions).map { r ->
             TextBlockRegion(
                 text = r.text,
-                bounds = RectF(r.left, r.top, r.right, r.bottom)
+                bounds = RectF(r.left, r.top, r.right, r.bottom),
+                sourceLineHeightPx = r.lineHeightPx
             )
         }
 
@@ -163,6 +203,50 @@ object FuriganaEngine {
     }
 
     private val NUMERIC_OR_VALUE_REGEX = Regex("^[0-9０-９.,/%+:〜\\-]+$")
+
+    /**
+     * Splits a single horizontal OCR line into distinct parts whenever there is a large
+     * horizontal gap (e.g., separate buttons on the same bottom bar: [アーカイブ] [衣装設定] [ランキング]),
+     * while keeping continuous lyric or dialogue lines whole.
+     */
+    internal fun splitLineByHorizontalGaps(symbols: List<BoxRegion>): List<BoxRegion> {
+        val clean = symbols
+            .filter { it.text.isNotBlank() && it.width > 0f && it.height > 0f }
+            .sortedBy { it.left }
+        if (clean.isEmpty()) return emptyList()
+
+        val heights = clean.map { it.height }.sorted()
+        val charH = heights[heights.size / 2].coerceAtLeast(8f)
+        val gapThreshold = charH * 1.15f
+
+        val segments = ArrayList<BoxRegion>()
+        var curText = StringBuilder(clean[0].text)
+        var curLeft = clean[0].left
+        var curTop = clean[0].top
+        var curRight = clean[0].right
+        var curBottom = clean[0].bottom
+
+        for (i in 1 until clean.size) {
+            val s = clean[i]
+            val gap = s.left - curRight
+            if (gap > gapThreshold) {
+                segments.add(BoxRegion(curText.toString(), curLeft, curTop, curRight, curBottom))
+                curText = StringBuilder(s.text)
+                curLeft = s.left
+                curTop = s.top
+                curRight = s.right
+                curBottom = s.bottom
+            } else {
+                curText.append(s.text)
+                curLeft = minOf(curLeft, s.left)
+                curTop = minOf(curTop, s.top)
+                curRight = maxOf(curRight, s.right)
+                curBottom = maxOf(curBottom, s.bottom)
+            }
+        }
+        segments.add(BoxRegion(curText.toString(), curLeft, curTop, curRight, curBottom))
+        return segments
+    }
 
     /**
      * Merges adjacent OCR line/block fragments belonging to the same UI label or dialogue box
@@ -207,8 +291,8 @@ object FuriganaEngine {
         val maxH = maxOf(a.height, b.height).coerceAtLeast(1f)
         val hGap = if (a.left <= b.left) b.left - a.right else a.left - b.right
 
-        // 1. Same-line horizontal merge (e.g. あと + 120)
-        if (vOverlap >= minH * 0.5f && hGap <= maxH * 1.1f && hGap >= -maxH * 0.35f) {
+        // 1. Same-line horizontal merge (e.g. あと + 120) — keep distant row buttons separate
+        if (vOverlap >= minH * 0.5f && hGap <= maxH * 0.55f && hGap >= -maxH * 0.35f && (minH / maxH) >= 0.72f) {
             val aHasJp = containsJapanese(a.text)
             val bHasJp = containsJapanese(b.text)
             val bothJp = aHasJp && bHasJp
@@ -221,26 +305,28 @@ object FuriganaEngine {
                     left = minOf(a.left, b.left),
                     top = minOf(a.top, b.top),
                     right = maxOf(a.right, b.right),
-                    bottom = maxOf(a.bottom, b.bottom)
+                    bottom = maxOf(a.bottom, b.bottom),
+                    lineHeightPx = maxOf(a.lineHeightPx, b.lineHeightPx)
                 )
             }
         }
 
-        // 2. Multi-line vertical merge (e.g. プロデュース + 完了, or stacked dialogue lines)
+        // 2. Multi-line vertical merge (e.g. プロデュース + 完了, or wrapped dialogue lines)
         val aIsVerticalCol = a.height > a.width * 2.2f
         val bIsVerticalCol = b.height > b.width * 2.2f
         if (!aIsVerticalCol && !bIsVerticalCol && containsJapanese(a.text) && containsJapanese(b.text)) {
             val hOverlap = minOf(a.right, b.right) - maxOf(a.left, b.left)
             val minW = minOf(a.width, b.width).coerceAtLeast(1f)
             val vGap = if (a.centerY <= b.centerY) b.top - a.bottom else a.top - b.bottom
-            if (hOverlap >= minW * 0.35f && vGap <= minH * 0.9f && vGap >= -minH * 0.4f) {
+            if (hOverlap >= minW * 0.35f && vGap <= minH * 0.65f && vGap >= -minH * 0.4f && (minH / maxH) >= 0.68f) {
                 val (upper, lower) = if (a.top <= b.top) a to b else b to a
                 return BoxRegion(
                     text = upper.text + lower.text,
                     left = minOf(a.left, b.left),
                     top = minOf(a.top, b.top),
                     right = maxOf(a.right, b.right),
-                    bottom = maxOf(a.bottom, b.bottom)
+                    bottom = maxOf(a.bottom, b.bottom),
+                    lineHeightPx = (a.lineHeightPx + b.lineHeightPx) * 0.5f
                 )
             }
         }

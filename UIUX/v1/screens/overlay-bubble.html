@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SCR-05: Magnetic Edge Bubble &amp; Peek Simulator — FuriLens UI/UX v1</title>
+  <link rel="stylesheet" href="../css/tokens.css">
+  <link rel="stylesheet" href="../css/base.css">
+  <link rel="stylesheet" href="../css/components.css">
+</head>
+<body>
+  <div class="doc-shell">
+    <header class="doc-topbar">
+      <div class="doc-topbar-inner">
+        <a href="../index.html" class="brand-mark">
+          <span class="brand-icon">あ</span>
+          <span>FuriLens UI/UX <span style="color:var(--text-muted);font-weight:500">v1 Reference</span></span>
+        </a>
+        <nav class="doc-nav">
+          <a href="../index.html">Overview</a>
+          <a href="dashboard.html">Home</a>
+          <a href="vocab.html">Library</a>
+          <a href="quiz.html">Quiz</a>
+          <a href="settings.html">Settings</a>
+          <a href="overlay-bubble.html" class="active">Bubble &amp; Peek</a>
+          <button type="button" class="btn btn-secondary btn-sm" data-theme-toggle>Theme: Sumi Dark</button>
+        </nav>
+      </div>
+    </header>
+
+    <main class="doc-main">
+      <div class="preview-stage">
+        <div class="phone-frame">
+          <div class="android-statusbar" style="background:#121723;color:#cbd5e1">
+            <span>14:50</span>
+            <span>Game Running · Overlay Active</span>
+          </div>
+
+          <!-- Simulated In-Game Screen -->
+          <div class="game-canvas" data-game-canvas>
+            <!-- Minimal Top-Center Peek Capsule (replaces full-screen yellow box) -->
+            <div class="peek-status-pill" data-peek-pill>
+              <span>Peek Mode · Tap any kanji</span>
+              <button type="button" data-peek-done style="background:none;border:none;color:#fbbf24;font-weight:700;cursor:pointer;padding:0">Done</button>
+            </div>
+
+            <div class="game-top-chip">
+              <div class="jp" style="font-size:11px;color:#94a3b8">プロデュースコミュ</div>
+              <div class="jp" style="font-weight:700">いざ！<span class="peek-target" data-kanji-idx="0"><ruby>中間試験<rt>ちゅうかんしけん</rt></ruby></span>へ</div>
+            </div>
+
+            <div class="stage-silhouette">
+              <div>
+                <div style="font-weight:700;color:rgba(255,255,255,0.75);margin-bottom:4px">Game Play Area Unblocked</div>
+                <div>All SKIP, AUTO, choices &amp; screen taps stay active even while Peek Mode is ON.</div>
+              </div>
+            </div>
+
+            <!-- Freely Floating Radial Bubble + Bottom SCAN Capsule -->
+            <button type="button" class="radial-center-wrap" data-radial-center title="Tap to expand radial actions; drag anywhere">
+              あ
+              <span class="handle-dot" data-handle-dot></span>
+            </button>
+            <button type="button" class="radial-bottom-scan" data-radial-scan>SCAN</button>
+            <button type="button" class="radial-sat auto-on" data-radial-sat data-qb-auto>AUTO ●</button>
+            <button type="button" class="radial-sat" data-radial-sat data-qb-peek>PEEK</button>
+            <button type="button" class="radial-sat" data-radial-sat data-qb-en>EN</button>
+
+            <!-- Redesigned Peek Popup -->
+            <div class="peek-popup-card" data-peek-popup>
+              <div class="flex justify-between items-center">
+                <div class="flex items-center gap-2">
+                  <span class="jp" data-pp-word style="font-size:19px;font-weight:700;color:#f4f4f6">緊張</span>
+                  <span class="reading-chip jp" data-pp-reading style="background:#0d2b3e;color:#7dd3fc">きんちょう</span>
+                  <span class="jlpt-tag" data-pp-jlpt style="background:#23232a;border-color:#3f3f4a;color:#cbd5e1">N2</span>
+                </div>
+                <button type="button" data-pp-close style="background:none;border:none;color:#a1a1aa;font-size:15px;cursor:pointer">✕</button>
+              </div>
+              <div class="jp" data-pp-alt style="font-size:12px;margin-top:6px;color:#e4e4e7"></div>
+              <div data-pp-english style="font-size:12.5px;color:#cbd5e1;margin-top:6px"></div>
+              <div class="flex justify-between items-center" style="margin-top:10px;padding:6px 10px;background:#0b0b0d;border:1px solid #27272e;border-radius:10px">
+                <button type="button" data-pp-prev class="btn btn-secondary btn-sm">◀</button>
+                <span data-pp-meta style="font-size:11.5px;color:#38bdf8;font-weight:600">Compound Word · 1 / 3</span>
+                <button type="button" data-pp-next class="btn btn-secondary btn-sm">▶</button>
+              </div>
+              <!-- Phase 3 Peek Actions: Anki Export + Offline Breakdown + Optional AI Explain -->
+              <div class="pp-action-row">
+                <button type="button" class="anki-btn" data-anki-btn>+ Anki</button>
+                <button type="button" class="pp-btn" data-pp-btn-breakdown>Breakdown</button>
+                <button type="button" class="pp-btn ai" data-pp-btn-explain>✨ Explain</button>
+              </div>
+              <div class="pp-drawer" data-pp-breakdown>
+                <div class="pp-token-row" data-pp-tokens></div>
+                <div style="font-size:11px;color:#cbd5e1;margin-top:6px" data-pp-token-detail>緊張 (きんちょう) · Noun — tension; nervousness</div>
+              </div>
+              <div class="pp-drawer" data-pp-explain>
+                <div style="font-size:11px;color:#cbd5e1;line-height:1.45">
+                  <div><strong style="color:#c4b5fd">Natural EN:</strong> "I'm still lacking experience, so I'm getting really nervous!"</div>
+                  <div><strong style="color:#c4b5fd">Nuance:</strong> Polite humble confession (〜てきました = gradually becoming).</div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Dialogue Card -->
+            <div class="game-dialogue-box">
+              <div class="speaker-pill jp">ことね</div>
+              <div class="furigana-line">
+                ……まだまだ<span class="peek-target" data-kanji-idx="0"><ruby>実力<rt>じつりょく</rt></ruby><ruby>不足<rt>ぶそく</rt></ruby></span>ですけど、<br>
+                かなり<span class="peek-target" data-kanji-idx="1"><ruby>緊張<rt>きんちょう</rt></ruby></span>してきました！
+              </div>
+            </div>
+          </div>
+          <div class="phone-toast" data-phone-toast></div>
+        </div>
+
+        <!-- Simulator Controls & Architecture -->
+        <aside class="flex-col gap-3">
+          <div class="panel">
+            <div class="section-label">SCR-05 · Floating Radial Bubble &amp; Phase 3 Peek</div>
+            <h2 style="font-size:19px;margin-bottom:8px">Free-Float Radial Hub + Smart Wall-Avoidance</h2>
+            <p style="color:var(--text-secondary);line-height:1.55">
+              Instead of snapping strictly to an edge or stacking vertically, the controller floats freely anywhere you drag it, with a persistent bottom <strong>SCAN</strong> pill and 3 smart radial satellites (<strong>AUTO</strong>, <strong>PEEK</strong>, <strong>EN</strong>) that fan inward whenever near a screen edge.
+            </p>
+            <div style="margin-top:12px">
+              <button type="button" class="btn btn-secondary" data-toggle-bubble-pos>Position: Free Float (Center) (Switch)</button>
+            </div>
+          </div>
+
+          <div class="panel">
+            <div class="section-label">Interactive Walkthrough</div>
+            <ol style="margin:0;padding-left:18px;color:var(--text-secondary);display:flex;flex-direction:column;gap:8px">
+              <li>Click the floating <strong>あ</strong> hub to fan out radial actions, or tap <strong>SCAN</strong> directly below it anytime.</li>
+              <li>Click <strong>PEEK</strong> in the radial menu — notice only a clean top-center pill + amber kanji highlights appear (game remains playable).</li>
+              <li>Tap <strong class="jp">緊張</strong> in the dialogue box, cycle <strong>◀ / ▶</strong>, then test Phase 3 actions: <strong>+ Anki</strong>, offline <strong>Breakdown</strong> chips, and optional BYOK <strong>✨ Explain</strong>.</li>
+              <li>Click <strong>Position: Free Float (Switch)</strong> above to verify left/right wall inward fanning.</li>
+            </ol>
+          </div>
+        </aside>
+      </div>
+    </main>
+  </div>
+  <script src="../js/ui.js"></script>
+</body>
+</html>
