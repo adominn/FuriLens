@@ -95,6 +95,7 @@ object OverlayPrefs {
     private const val KEY_GEMINI_API_KEY = "gemini_api_key"
     private const val KEY_APP_THEME = "app_theme"
     private const val KEY_OVERLAY_THEME = "overlay_theme"
+    private const val KEY_WELCOME_SHOWN = "welcome_guide_shown"
 
     private fun prefs(context: Context): SharedPreferences =
         context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
@@ -402,5 +403,12 @@ object OverlayPrefs {
 
     fun setOverlayTheme(context: Context, theme: OverlayTheme) {
         prefs(context).edit().putString(KEY_OVERLAY_THEME, theme.key).apply()
+    }
+
+    fun hasShownWelcomeGuide(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_WELCOME_SHOWN, false)
+
+    fun setWelcomeGuideShown(context: Context, shown: Boolean) {
+        prefs(context).edit().putBoolean(KEY_WELCOME_SHOWN, shown).apply()
     }
 }

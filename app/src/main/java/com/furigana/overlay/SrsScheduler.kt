@@ -101,9 +101,9 @@ object SrsScheduler {
         if (mastered || srsStage <= 0) return null
         val remaining = nextReviewAt - nowMs
         if (remaining <= 0L) {
-            return "SRS $srsStage · Due now"
+            return "Review due"
         }
-        return "SRS $srsStage · in ${formatRemainingShort(remaining)}"
+        return "Review in ${formatRemainingShort(remaining)}"
     }
 
     fun formatRemainingShort(remainingMs: Long): String {

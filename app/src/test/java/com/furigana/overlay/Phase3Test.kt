@@ -49,11 +49,11 @@ class Phase3Test {
         assertNull(SrsScheduler.formatStatusPill(0, 0L, mastered = false, nowMs = now))
         assertNull(SrsScheduler.formatStatusPill(3, now - 1000L, mastered = true, nowMs = now))
         assertEquals(
-            "SRS 2 · Due now",
+            "Review due",
             SrsScheduler.formatStatusPill(2, now - 5_000L, mastered = false, nowMs = now)
         )
         assertEquals(
-            "SRS 3 · in 3d",
+            "Review in 3d",
             SrsScheduler.formatStatusPill(3, now + 3L * SrsScheduler.DAY_MS + 1000L, mastered = false, nowMs = now)
         )
     }

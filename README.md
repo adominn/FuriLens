@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="app/src/main/ic_launcher-playstore.png" alt="FuriLens Logo" width="112" />
+</p>
+
 # FuriLens — Offline Android Kanji Furigana Overlay
 
 An offline, lightweight Android overlay app built to display context-aware hiragana **furigana** right over kanji while playing Japanese games like **Gakuen Idolmaster (Gakumas)**, reading manga, or following lyrics — without modifying or hooking the game.
@@ -6,9 +10,9 @@ An offline, lightweight Android overlay app built to display context-aware hirag
 
 👉 **[Download Latest APK (GitHub Releases)](https://github.com/adominn/FuriLens/releases/latest)**
 
-1. Open the link above on your Android phone and tap **`FuriLens-v1.4.0.apk`** under **Assets**.
+1. Open the link above on your Android phone and tap **`FuriLens-v1.4.1.apk`** under **Assets**.
 2. Tap the downloaded APK and allow **"Install unknown apps"** if prompted.
-3. Open **FuriLens** → grant **Display over other apps** and enable **Accessibility Service (Persistent Mode)** for screen-lock-safe scanning.
+3. Open **FuriLens** → follow the Quick Start Guide to allow **Display over other apps** and **Seamless reading** for one-tap start.
 
 *(Local Windows copy is also saved at `FuriLens-latest.apk` after building.)*
 

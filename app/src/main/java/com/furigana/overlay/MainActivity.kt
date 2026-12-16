@@ -26,8 +26,10 @@ import android.view.LayoutInflater
 import android.view.View
 import android.widget.CheckBox
 import android.widget.EditText
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
+import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
@@ -123,6 +125,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var chipGroupAppTheme: ChipGroup
     private lateinit var chipGroupOverlayTheme: ChipGroup
     private lateinit var btnManagePacksBackup: MaterialButton
+    private lateinit var btnOpenWelcomeGuide: MaterialButton
     private lateinit var bubblePreview: BubblePreviewView
     private lateinit var tvPreviewRuby: TextView
     private var updatingThemeUi = false
@@ -394,6 +397,14 @@ class MainActivity : AppCompatActivity() {
         warmUpDictionaries()
         maybeAutoStartPersistentOverlay()
 
+        if (!OverlayPrefs.hasShownWelcomeGuide(this)) {
+            if (Settings.canDrawOverlays(this)) {
+                OverlayPrefs.setWelcomeGuideShown(this, true)
+            } else {
+                rootContainer.post { showWelcomeGuideSheet() }
+            }
+        }
+
         val savedTabId = savedInstanceState?.getInt(stateSelectedTabKey, R.id.nav_dashboard) ?: R.id.nav_dashboard
         if (savedTabId != R.id.nav_dashboard) {
             bottomNav.selectedItemId = savedTabId
@@ -481,6 +492,7 @@ class MainActivity : AppCompatActivity() {
         chipGroupAppTheme = findViewById(R.id.chipGroupAppTheme)
         chipGroupOverlayTheme = findViewById(R.id.chipGroupOverlayTheme)
         btnManagePacksBackup = findViewById(R.id.btnManagePacksBackup)
+        btnOpenWelcomeGuide = findViewById(R.id.btnOpenWelcomeGuide)
         bubblePreview = findViewById(R.id.bubblePreview)
         tvPreviewRuby = findViewById(R.id.tvPreviewRuby)
         tvFontSizeLabel = findViewById(R.id.tvFontSizeLabel)
@@ -836,6 +848,10 @@ class MainActivity : AppCompatActivity() {
 
         btnManagePacksBackup.setOnClickListener {
             showPacksAndBackupSheet()
+        }
+
+        btnOpenWelcomeGuide.setOnClickListener {
+            showWelcomeGuideSheet()
         }
 
         btnToggleService.setOnClickListener {
@@ -1510,14 +1526,18 @@ class MainActivity : AppCompatActivity() {
                     summary.srsDueCount > 0 -> {
                         cardSrsBanner.visibility = View.VISIBLE
                         val estMin = SrsScheduler.estimateMinutes(summary.srsDueCount)
-                        tvSrsBannerTitle.text = "${summary.srsDueCount} SRS Reviews Due"
-                        tvSrsBannerSub.text = "Spaced intervals keep kanji fresh · Est. $estMin min"
+                        tvSrsBannerTitle.text = if (summary.srsDueCount == 1) {
+                            "1 Review Due"
+                        } else {
+                            "${summary.srsDueCount} Reviews Due"
+                        }
+                        tvSrsBannerSub.text = "Quick refresh before you forget · ~$estMin min"
                     }
                     summary.learningWords > 0 -> {
                         cardSrsBanner.visibility = View.VISIBLE
                         val ready = minOf(summary.learningWords, 10)
-                        tvSrsBannerTitle.text = "Start SRS Review"
-                        tvSrsBannerSub.text = "$ready high-frequency words ready · Est. 1 min"
+                        tvSrsBannerTitle.text = "Daily Quick Review"
+                        tvSrsBannerSub.text = "$ready frequent words ready · ~1 min"
                     }
                     else -> {
                         cardSrsBanner.visibility = View.GONE
@@ -1990,12 +2010,12 @@ class MainActivity : AppCompatActivity() {
             })
         }
 
-        addToolButton("Reading Packs & Full JSON Backup") { showPacksAndBackupSheet() }
+        addToolButton("Reading Packs & Backup") { showPacksAndBackupSheet() }
         addToolButton("Export Word List to CSV") { exportVocabToCsv() }
         addToolButton("+ Add Custom Name / Kanji Reading") {
             showAddOrEditCustomReadingDialog(initialWord = "", initialReading = "")
         }
-        addToolButton("Clean 1-Char OCR Noise Fragments") {
+        addToolButton("Clean Stray 1-Character Symbols") {
             uiScope.launch(Dispatchers.IO) {
                 OfflineDictionary.ensureLoaded(this@MainActivity)
                 val removed = VocabDatabase.getInstance(this@MainActivity).deleteNoiseEntries { w ->
@@ -2006,8 +2026,8 @@ class MainActivity : AppCompatActivity() {
                     reloadDashboard()
                     Toast.makeText(
                         this@MainActivity,
-                        if (removed == 0) "Word List is already clean!"
-                        else "Removed $removed OCR noise fragment(s)!",
+                        if (removed == 0) "Your Word List is already clean!"
+                        else "Removed $removed stray symbol(s)",
                         Toast.LENGTH_SHORT
                     ).show()
                 }
@@ -2065,6 +2085,168 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun showWelcomeGuideSheet() {
+        val dialog = BottomSheetDialog(this)
+        val density = resources.displayMetrics.density
+        val pad = (20 * density).toInt()
+        val scroll = ScrollView(this)
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(pad, (16 * density).toInt(), pad, (24 * density).toInt())
+            setBackgroundColor(ContextCompat.getColor(this@MainActivity, R.color.surface_card))
+        }
+
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.CENTER_VERTICAL
+        }
+        val logoCard = com.google.android.material.card.MaterialCardView(this).apply {
+            radius = 14f * density
+            cardElevation = 0f
+            setCardBackgroundColor(Color.parseColor("#08111A"))
+            strokeWidth = (1f * density).toInt()
+            strokeColor = ContextCompat.getColor(this@MainActivity, R.color.surface_stroke)
+            layoutParams = LinearLayout.LayoutParams((52 * density).toInt(), (52 * density).toInt()).apply {
+                marginEnd = (12 * density).toInt()
+            }
+            addView(ImageView(this@MainActivity).apply {
+                setImageResource(R.drawable.ic_brand_logo)
+                scaleType = ImageView.ScaleType.CENTER_CROP
+                layoutParams = android.widget.FrameLayout.LayoutParams(
+                    android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
+                    android.widget.FrameLayout.LayoutParams.MATCH_PARENT
+                )
+            })
+        }
+        header.addView(logoCard)
+
+        val titleCol = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        titleCol.addView(TextView(this).apply {
+            text = "Welcome to FuriLens"
+            textSize = 19f
+            setTypeface(null, android.graphics.Typeface.BOLD)
+            setTextColor(ContextCompat.getColor(this@MainActivity, R.color.text_primary))
+        })
+        titleCol.addView(TextView(this).apply {
+            text = "Offline furigana & kanji learning over any Japanese game, manga, or lyrics."
+            textSize = 12.5f
+            setTextColor(ContextCompat.getColor(this@MainActivity, R.color.text_secondary))
+        })
+        header.addView(titleCol)
+        root.addView(header)
+
+        fun addSection(label: String) {
+            root.addView(TextView(this).apply {
+                text = label
+                textSize = 11f
+                letterSpacing = 0.08f
+                setTypeface(null, android.graphics.Typeface.BOLD)
+                setTextColor(ContextCompat.getColor(this@MainActivity, R.color.text_muted))
+                setPadding(0, (16 * density).toInt(), 0, (6 * density).toInt())
+            })
+        }
+
+        addSection("1 · QUICK SETUP")
+        val hasOverlay = Settings.canDrawOverlays(this)
+        val a11yReady = FuriLensAccessibilityService.isEnabled ||
+            FuriLensAccessibilityService.isEnabledInSystemSettings(this)
+
+        fun addPermRow(title: String, done: Boolean, actionLabel: String, onClick: () -> Unit) {
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = android.view.Gravity.CENTER_VERTICAL
+                setPadding(0, (4 * density).toInt(), 0, (4 * density).toInt())
+            }
+            row.addView(TextView(this).apply {
+                text = if (done) "✓  $title" else "•  $title"
+                textSize = 13.5f
+                setTextColor(
+                    ContextCompat.getColor(
+                        this@MainActivity,
+                        if (done) R.color.accent_emerald else R.color.text_primary
+                    )
+                )
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            })
+            if (!done) {
+                row.addView(MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
+                    text = actionLabel
+                    textSize = 12f
+                    insetTop = 0
+                    insetBottom = 0
+                    minWidth = 0
+                    setPadding((12 * density).toInt(), 0, (12 * density).toInt(), 0)
+                    layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, (34 * density).toInt())
+                    setOnClickListener {
+                        OverlayPrefs.setWelcomeGuideShown(this@MainActivity, true)
+                        dialog.dismiss()
+                        onClick()
+                    }
+                })
+            }
+            root.addView(row)
+        }
+
+        addPermRow("Display over other apps", hasOverlay, "Allow") {
+            startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            addPermRow("Seamless reading (one-tap start)", a11yReady, "Turn On") {
+                Toast.makeText(this, "Open 'Installed apps' -> tap FuriLens -> turn ON", Toast.LENGTH_LONG).show()
+                startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+            }
+        }
+
+        addSection("2 · FLOATING BUBBLE")
+        val tips = listOf(
+            "あ / SCAN" to "Tap SCAN to read the screen anytime, or tap あ to open quick controls.",
+            "AUTO & PEEK" to "Auto-scan new lines automatically, or tap PEEK to inspect any kanji's meaning & audio.",
+            "EN" to "Swap Japanese text with natural English right in place.",
+            "REC" to "Save all kanji seen during a chapter or song into a folder to review and quiz later."
+        )
+        for ((badge, desc) in tips) {
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(0, (4 * density).toInt(), 0, (4 * density).toInt())
+            }
+            row.addView(TextView(this).apply {
+                text = badge
+                textSize = 12.5f
+                setTypeface(null, android.graphics.Typeface.BOLD)
+                setTextColor(ContextCompat.getColor(this@MainActivity, R.color.accent_cyan))
+            })
+            row.addView(TextView(this).apply {
+                text = desc
+                textSize = 12.5f
+                setTextColor(ContextCompat.getColor(this@MainActivity, R.color.text_secondary))
+            })
+            root.addView(row)
+        }
+
+        root.addView(MaterialButton(this).apply {
+            text = "Get Started"
+            textSize = 14f
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                (46 * density).toInt()
+            ).apply { topMargin = (16 * density).toInt() }
+            setOnClickListener {
+                OverlayPrefs.setWelcomeGuideShown(this@MainActivity, true)
+                dialog.dismiss()
+            }
+        })
+
+        dialog.setOnCancelListener {
+            OverlayPrefs.setWelcomeGuideShown(this, true)
+        }
+        scroll.addView(root)
+        dialog.setContentView(scroll)
+        dialog.show()
+    }
+
     private fun showPacksAndBackupSheet() {
         val dialog = BottomSheetDialog(this)
         val density = resources.displayMetrics.density
@@ -2076,13 +2258,13 @@ class MainActivity : AppCompatActivity() {
         }
 
         root.addView(TextView(this).apply {
-            text = "Reading Packs & JSON Backup"
+            text = "Reading Packs & Backup"
             textSize = 17f
             setTypeface(null, android.graphics.Typeface.BOLD)
             setTextColor(ContextCompat.getColor(this@MainActivity, R.color.text_primary))
         })
         root.addView(TextView(this).apply {
-            text = "Import game name packs or back up your entire vocab, SRS schedule, and history."
+            text = "Import game name packs or back up your saved words, folders, and quiz progress."
             textSize = 12.5f
             setTextColor(ContextCompat.getColor(this@MainActivity, R.color.text_secondary))
             setPadding(0, (4 * density).toInt(), 0, (12 * density).toInt())
@@ -2132,12 +2314,12 @@ class MainActivity : AppCompatActivity() {
             pendingSafAction = SafJsonAction.EXPORT_PACK
             createJsonDocumentLauncher.launch("FuriLens_ReadingPack_$stamp.json")
         }
-        addSheetBtn("Export Full JSON Backup (Vocab + SRS + History)") {
+        addSheetBtn("Export Full Backup (Words, Folders & Progress)") {
             val stamp = SimpleDateFormat("yyyyMMdd_HHmm", Locale.US).format(Date())
             pendingSafAction = SafJsonAction.EXPORT_BACKUP
             createJsonDocumentLauncher.launch("FuriLens_Backup_$stamp.json")
         }
-        addSheetBtn("Restore Full JSON Backup (.json)") {
+        addSheetBtn("Restore Backup (.json)") {
             pendingSafAction = SafJsonAction.RESTORE_BACKUP
             openJsonDocumentLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
         }
@@ -2223,9 +2405,9 @@ class MainActivity : AppCompatActivity() {
     private fun refreshGeminiKeyUi() {
         val key = OverlayPrefs.getGeminiApiKey(this)
         if (key.isBlank()) {
-            tvGeminiKeyStatus.text = "Gemini API key: Not set (uses offline model)"
+            tvGeminiKeyStatus.text = "Gemini API key: Not added (using standard translation)"
             tvGeminiKeyStatus.setTextColor(ContextCompat.getColor(this, R.color.text_muted))
-            btnSetGeminiKey.text = "Set Key"
+            btnSetGeminiKey.text = "Add Key"
         } else {
             val preview = if (key.length > 8) "${key.take(4)}••••${key.takeLast(4)}" else "••••"
             tvGeminiKeyStatus.text = "Gemini key: $preview"
@@ -2250,8 +2432,8 @@ class MainActivity : AppCompatActivity() {
         container.addView(input)
 
         AlertDialog.Builder(this)
-            .setTitle("Gemini API Key (Optional BYOK)")
-            .setMessage("Powers Full-English Cover localization and Peek ✨ Explain using gemini-3.5-flash-lite. Stored locally on your device only.")
+            .setTitle("Gemini API Key (Optional)")
+            .setMessage("Optional personal key for more natural Full-English translations and Peek ✨ Explain. Saved only on this device.")
             .setView(container)
             .setPositiveButton("Save") { _, _ ->
                 val entered = input.text?.toString()?.trim().orEmpty()
@@ -2535,7 +2717,7 @@ class MainActivity : AppCompatActivity() {
                         folderId != null ->
                             "No kanji words in \"${folderName ?: "this folder"}\" match your current filter.\n\nResume this folder from the REC bubble to capture words here."
                         stats.total == 0 ->
-                            "No kanji words saved yet.\n\nStart FuriLens and play Gakumas — every detected kanji word will appear here with its reading, JLPT level, audio, and English meaning."
+                            "No kanji words saved yet.\n\nStart FuriLens while reading or playing — every kanji you see will appear here with readings, JLPT level, audio, and English meaning."
                         else -> "No words match your current filter/search."
                     }
                 } else {
@@ -3142,7 +3324,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun updateQuizFocusDescription() {
         tvQuizFocusDesc.text = when (quizFocus) {
-            QuizFocus.DUE_REVIEWS -> "Spaced repetition: reviews overdue SRS cards first (4h → 1d → 3d → 7d → 14d → 30d)"
+            QuizFocus.DUE_REVIEWS -> "Smart memory schedule: brings words back right before you forget (4h → 1d → 3d → 7d → 14d → 30d)"
             QuizFocus.BALANCED -> "Smart weighted mix favoring kanji you encounter often"
             QuizFocus.RECENT -> "Prioritizes kanji most recently seen in-game"
             QuizFocus.MOST_SEEN -> "Prioritizes highest encounter count kanji first"
@@ -3505,8 +3687,11 @@ class MainActivity : AppCompatActivity() {
             withContext(Dispatchers.Main) {
                 if (quizQuestions.getOrNull(quizIndex)?.entry?.word == entrySnap.word) {
                     tvQuizSrsUpdate.visibility = View.VISIBLE
-                    tvQuizSrsUpdate.text =
-                        "SRS Stage ${srsUpdate.oldStage} → ${srsUpdate.newStage} · Next review in ${srsUpdate.intervalLabel}"
+                    tvQuizSrsUpdate.text = if (isCorrect) {
+                        "Memory Lv.${srsUpdate.newStage} · Next review in ${srsUpdate.intervalLabel}"
+                    } else {
+                        "We'll review this again in ${srsUpdate.intervalLabel}"
+                    }
                 }
                 if (isCorrect && !entrySnap.mastered && threshold > 0 && newStreak >= threshold) {
                     if (!VocabDatabase.isWordMasteredCached(entrySnap.word)) {
@@ -3750,48 +3935,47 @@ class MainActivity : AppCompatActivity() {
             if (hasOverlay && supportsA11yShot && !a11yBound && !a11ySettingOn) View.VISIBLE else View.GONE
 
         if (hasOverlay) {
-            tvOverlayStatus.text = "Overlay permission: Granted"
+            tvOverlayStatus.text = "Display over apps: Allowed"
             tvOverlayStatus.setTextColor(ContextCompat.getColor(this, R.color.accent_emerald))
             btnGrantOverlay.isEnabled = false
-            btnGrantOverlay.text = "Granted"
+            btnGrantOverlay.text = "Allowed"
         } else {
-            tvOverlayStatus.text = "Overlay permission: Required"
+            tvOverlayStatus.text = "Display over apps: Needed"
             tvOverlayStatus.setTextColor(ContextCompat.getColor(this, R.color.accent_amber))
             btnGrantOverlay.isEnabled = true
-            btnGrantOverlay.text = "Grant"
+            btnGrantOverlay.text = "Allow"
         }
 
         if (a11yBound) {
-            tvA11yStatus.text = "Persistent mode (screen-lock safe): Enabled"
+            tvA11yStatus.text = "Seamless reading: On"
             tvA11yStatus.setTextColor(ContextCompat.getColor(this, R.color.accent_emerald))
             btnEnableA11y.isEnabled = false
-            btnEnableA11y.text = "Active"
+            btnEnableA11y.text = "On"
         } else if (a11ySettingOn) {
-            tvA11yStatus.text = "Persistent mode: Enabled (connecting...)"
+            tvA11yStatus.text = "Seamless reading: Turning on..."
             tvA11yStatus.setTextColor(ContextCompat.getColor(this, R.color.accent_amber))
             btnEnableA11y.isEnabled = true
-            btnEnableA11y.text = "Re-open"
+            btnEnableA11y.text = "Open"
         } else {
-            tvA11yStatus.text = "Persistent mode (screen-lock safe): Off"
+            tvA11yStatus.text = "Seamless reading: Off"
             tvA11yStatus.setTextColor(ContextCompat.getColor(this, R.color.text_secondary))
             btnEnableA11y.isEnabled = supportsA11yShot
-            btnEnableA11y.text = if (supportsA11yShot) "Enable" else "Android 11+"
+            btnEnableA11y.text = if (supportsA11yShot) "Turn On" else "Android 11+"
         }
 
         if (OverlayService.isHealthy()) {
-            val persistent = OverlayService.isPersistentModeActive()
-            tvServiceBadge.text = if (persistent) "● Persistent" else "● Active"
+            tvServiceBadge.text = "● Active"
             tvServiceBadge.setTextColor(ContextCompat.getColor(this, R.color.accent_emerald))
-            tvOverlayCardTitle.text = "Overlay Active"
-            tvOverlayCardSub.text = if (persistent) "Persistent · Screen-lock safe" else "Floating bubble active"
+            tvOverlayCardTitle.text = "Reader Active"
+            tvOverlayCardSub.text = "Floating bubble is ready on screen"
             btnToggleService.text = "Stop"
             btnToggleService.setTextColor(ContextCompat.getColor(this, R.color.accent_rose))
             btnToggleService.setBackgroundColor(ContextCompat.getColor(this, R.color.surface_elevated))
         } else {
-            tvServiceBadge.text = "○ Standby"
+            tvServiceBadge.text = "○ Ready"
             tvServiceBadge.setTextColor(ContextCompat.getColor(this, R.color.text_secondary))
-            tvOverlayCardTitle.text = "Overlay Standby"
-            tvOverlayCardSub.text = if (a11yBound || a11ySettingOn) "Persistent mode ready" else "Tap Start to float reader over games"
+            tvOverlayCardTitle.text = "Reader Ready"
+            tvOverlayCardSub.text = "Tap Start to show the floating bubble"
             btnToggleService.text = "Start"
             btnToggleService.setTextColor(ContextCompat.getColor(this, R.color.on_primary_ink))
             btnToggleService.setBackgroundColor(ContextCompat.getColor(this, R.color.accent_cyan))

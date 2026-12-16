@@ -1787,12 +1787,8 @@ class OverlayService : Service() {
             this, 3, Intent(this, OverlayService::class.java).setAction(ACTION_STOP), PendingIntent.FLAG_IMMUTABLE
         )
 
-        val title = if (persistent) "FuriLens (Persistent Mode)" else getString(R.string.notification_title)
-        val text = if (persistent) {
-            "Survives screen lock & rotation. Tap あ to scan or PEEK for meaning."
-        } else {
-            getString(R.string.notification_text)
-        }
+        val title = getString(R.string.notification_title)
+        val text = getString(R.string.notification_text)
 
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification)

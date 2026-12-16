@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Outer optical lens ring -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="4.2"
+        android:pathData="M54,28 A26,26 0 1,0 54,80 A26,26 0 1,0 54,28 Z" />
+    <!-- Compact magnifying lens handle (bottom-right 45deg) -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="4.8"
+        android:strokeLineCap="round"
+        android:pathData="M72.5,72.5 L80,80" />
+    <!-- Three floating furigana ruby dots -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M45,39 m-2,0 a2,2 0 1,0 4,0 a2,2 0 1,0 -4,0 M54,39 m-2,0 a2,2 0 1,0 4,0 a2,2 0 1,0 -4,0 M63,39 m-2,0 a2,2 0 1,0 4,0 a2,2 0 1,0 -4,0" />
+    <!-- Minimalist hiragana あ strokes inside lens -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="3.6"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M43,49.5 Q54,49.5 64,48 M52.5,45.5 Q51,57 52.5,67.5 M60,52 Q53,66 44.5,67 Q40.5,66.5 41.5,61 Q43.5,55 54,54.5 Q64.5,54.5 65,61.5 Q65.5,67 57.5,69" />
+</vector>

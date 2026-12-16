@@ -101,16 +101,16 @@ class VocabAdapter(
                 if (entry.srsStage > 0) {
                     val remaining = entry.nextReviewAt - nowMs
                     if (remaining <= 0L) {
-                        tvSrs.text = "SRS Stage ${entry.srsStage} · Due now"
+                        tvSrs.text = "Review due"
                         tvSrs.setBackgroundResource(R.drawable.bg_srs_pill_due)
                         tvSrs.setTextColor(ContextCompat.getColor(ctx, R.color.accent_amber))
                     } else {
-                        tvSrs.text = "SRS Stage ${entry.srsStage} · Review in ${SrsScheduler.formatRemainingShort(remaining)}"
-                        tvSrs.setBackgroundResource(R.drawable.bg_srs_pill_due)
-                        tvSrs.setTextColor(ContextCompat.getColor(ctx, R.color.accent_amber))
+                        tvSrs.text = "Review in ${SrsScheduler.formatRemainingShort(remaining)}"
+                        tvSrs.setBackgroundResource(R.drawable.bg_srs_pill_active)
+                        tvSrs.setTextColor(ContextCompat.getColor(ctx, R.color.accent_cyan))
                     }
                 } else {
-                    tvSrs.text = "SRS · Ready to quiz"
+                    tvSrs.text = "Ready to review"
                     tvSrs.setBackgroundResource(R.drawable.bg_srs_pill_active)
                     tvSrs.setTextColor(ContextCompat.getColor(ctx, R.color.accent_cyan))
                 }

@@ -4,9 +4,9 @@
     <string name="app_subtitle">Offline Kanji Furigana Overlay for Japanese Games</string>
     <string name="notification_channel_name">FuriLens Overlay</string>
     <string name="notification_title">FuriLens is active</string>
-    <string name="notification_text">Tap the floating bubble to scan kanji, or toggle Auto mode.</string>
+    <string name="notification_text">Tap the floating bubble to scan kanji, or switch on Auto.</string>
     <string name="action_scan">Scan Now</string>
     <string name="action_toggle_auto">Toggle Auto</string>
     <string name="action_stop">Stop</string>
-    <string name="accessibility_service_description">Allows FuriLens to capture screen frames for offline Japanese kanji furigana overlays without expiring when you lock your phone.</string>
+    <string name="accessibility_service_description">Allows FuriLens to read Japanese text on screen to display offline furigana and translations smoothly.</string>
 </resources>
