@@ -40,6 +40,9 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withContext
+import java.text.SimpleDateFormat
+import java.util.Collections
+import java.util.Date
 import java.util.Locale
 
 /**
@@ -105,10 +108,17 @@ class OverlayService : Service() {
     private var bubbleParams: WindowManager.LayoutParams? = null
     private var peekPopupView: PeekPopupView? = null
     private var peekPopupParams: WindowManager.LayoutParams? = null
+    private var sessionFolderPopupView: SessionFolderPopupView? = null
     private val peekHitTargets = mutableListOf<Pair<View, WindowManager.LayoutParams>>()
     private var peekTargetsHiddenForCapture = false
     private var dismissTargetView: DismissTargetView? = null
     private var zoneEditorView: ScanRegionOverlayView? = null
+
+    @Volatile
+    private var activeFolderId: Long? = null
+    @Volatile
+    private var activeFolderName: String? = null
+    private val activeFolderWords: MutableSet<String> = Collections.synchronizedSet(HashSet())
 
     private var tts: TextToSpeech? = null
     private var ttsReady = false
@@ -497,6 +507,7 @@ class OverlayService : Service() {
             onAutoToggled = { toggleAutoScan() },
             onPeekToggled = { setInspectMode(!inspectModeEnabled) },
             onEnglishToggled = { toggleEnglishMode() },
+            onFolderToggled = { handleFolderBubbleTap() },
             onDragStart = {
                 bubbleDragging = true
                 bubbleSnapAnimator?.cancel()
@@ -554,7 +565,8 @@ class OverlayService : Service() {
             showAuto = OverlayPrefs.isShowAutoBadge(this),
             showPeek = OverlayPrefs.isShowPeekBadge(this),
             showEnglish = OverlayPrefs.isShowEnglishBadge(this),
-            scale = OverlayPrefs.getBubbleScale(this)
+            scale = OverlayPrefs.getBubbleScale(this),
+            showFolder = OverlayPrefs.isShowFolderBadge(this)
         )
         val rawInitX = (screenW - 36f * density).coerceAtLeast(24f * density)
         val rawInitY = screenH * 0.42f
@@ -640,7 +652,8 @@ class OverlayService : Service() {
             showAuto = OverlayPrefs.isShowAutoBadge(this),
             showPeek = OverlayPrefs.isShowPeekBadge(this),
             showEnglish = OverlayPrefs.isShowEnglishBadge(this),
-            scale = OverlayPrefs.getBubbleScale(this)
+            scale = OverlayPrefs.getBubbleScale(this),
+            showFolder = OverlayPrefs.isShowFolderBadge(this)
         )
         val bounds = view.getCollapsedBounds(bubbleAnchorCenterX, bubbleAnchorCenterY, screenW, screenH)
         bubbleAnchorCenterX = bounds.windowLeft + bounds.centerLocalX
@@ -1029,11 +1042,179 @@ class OverlayService : Service() {
         peekPopupView?.let { try { windowManager.removeView(it) } catch (_: Exception) {} }
         peekPopupView = null
         peekPopupParams = null
-        captureManager?.setSuppressEvents(false)
+        captureManager?.setSuppressEvents(sessionFolderPopupView != null)
         if (hadPopup && inspectModeEnabled) {
             // Re-sync hit targets after closing popup cleanly
             syncPeekHitTargets(furiganaView?.getPlacedPeekTargets() ?: emptyList())
         }
+    }
+
+    private fun handleFolderBubbleTap() {
+        if (activeFolderId != null) {
+            stopSessionRecording()
+            return
+        }
+        if (sessionFolderPopupView != null) {
+            dismissSessionFolderPopup()
+            return
+        }
+        if (!OverlayPrefs.isAskFolderNameOnRecord(this)) {
+            val defaultName = buildDefaultSessionFolderName()
+            serviceScope.launch {
+                val created = withContext(Dispatchers.IO) {
+                    VocabDatabase.getInstance(this@OverlayService).createFolder(defaultName)
+                }
+                startSessionRecording(created)
+            }
+            return
+        }
+        showSessionFolderPopup()
+    }
+
+    private fun buildDefaultSessionFolderName(): String {
+        val stamp = SimpleDateFormat("MMM d HH:mm", Locale.US).format(Date())
+        val pkg = FuriLensAccessibilityService.currentForegroundPackage
+        val appLabel = if (!pkg.isNullOrBlank() && pkg != packageName && pkg != "com.android.systemui") {
+            try {
+                val appInfo = packageManager.getApplicationInfo(pkg, 0)
+                packageManager.getApplicationLabel(appInfo)?.toString()?.trim()?.take(24)
+            } catch (_: Exception) {
+                null
+            }
+        } else {
+            null
+        }
+        val prefix = appLabel?.takeIf { it.isNotEmpty() } ?: "Session"
+        return "$prefix · $stamp"
+    }
+
+    private fun showSessionFolderPopup() {
+        dismissPeekPopup()
+        dismissSessionFolderPopup()
+        bubbleView?.collapseIfExpanded()
+        captureManager?.setSuppressEvents(true)
+
+        val defaultName = buildDefaultSessionFolderName()
+        serviceScope.launch {
+            val recentFolders = withContext(Dispatchers.IO) {
+                try {
+                    VocabDatabase.getInstance(this@OverlayService).listFolders(limit = 5)
+                } catch (_: Exception) {
+                    emptyList()
+                }
+            }
+            if (pausedForOwnUi || activeFolderId != null) {
+                captureManager?.setSuppressEvents(peekPopupView != null)
+                return@launch
+            }
+
+            val density = resources.displayMetrics.density
+            val screenW = resources.displayMetrics.widthPixels
+            val popupW = minOf(screenW - (32 * density).toInt(), (360 * density).toInt())
+                .coerceAtLeast((260 * density).toInt())
+
+            val popup = SessionFolderPopupView(
+                context = this@OverlayService,
+                defaultName = defaultName,
+                recentFolders = recentFolders,
+                onStartNewFolder = { chosenName ->
+                    dismissSessionFolderPopup()
+                    serviceScope.launch {
+                        val created = withContext(Dispatchers.IO) {
+                            VocabDatabase.getInstance(this@OverlayService).createFolder(chosenName)
+                        }
+                        startSessionRecording(created)
+                    }
+                },
+                onResumeExistingFolder = { existing ->
+                    dismissSessionFolderPopup()
+                    startSessionRecording(existing)
+                },
+                onCancel = {
+                    dismissSessionFolderPopup()
+                }
+            )
+
+            val params = WindowManager.LayoutParams(
+                popupW,
+                WindowManager.LayoutParams.WRAP_CONTENT,
+                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                    WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH,
+                PixelFormat.TRANSLUCENT
+            ).apply {
+                gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+                y = getStatusBarHeightPx() + (52 * density).toInt()
+                softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE or
+                    WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE
+            }
+            try {
+                windowManager.addView(popup, params)
+                sessionFolderPopupView = popup
+                popup.post { popup.focusNameInput() }
+            } catch (_: Exception) {
+                captureManager?.setSuppressEvents(peekPopupView != null)
+            }
+        }
+    }
+
+    private fun dismissSessionFolderPopup() {
+        sessionFolderPopupView?.let { try { windowManager.removeView(it) } catch (_: Exception) {} }
+        sessionFolderPopupView = null
+        captureManager?.setSuppressEvents(peekPopupView != null)
+    }
+
+    private fun startSessionRecording(folder: VocabFolder) {
+        activeFolderId = folder.id
+        activeFolderName = folder.name
+        activeFolderWords.clear()
+        val visibleSnapshot = lastAllItems.toList()
+        bubbleView?.setRecordingFolderState(true, folder.wordCount)
+        Toast.makeText(this, "Recording to \"${folder.name}\"", Toast.LENGTH_SHORT).show()
+
+        serviceScope.launch(Dispatchers.IO) {
+            try {
+                val db = VocabDatabase.getInstance(this@OverlayService)
+                val existingWords = db.queryEntries(folderId = folder.id).map { it.word }
+                activeFolderWords.addAll(existingWords)
+
+                if (visibleSnapshot.isNotEmpty()) {
+                    OfflineDictionary.ensureLoaded(this@OverlayService)
+                    val captures = visibleSnapshot.mapNotNull { item ->
+                        val base = item.baseWord.trim().ifEmpty { item.kanji.trim() }
+                        if (base.isEmpty()) return@mapNotNull null
+                        if (base.length == 1 && !OfflineDictionary.isKnownWordOrName(base)) {
+                            return@mapNotNull null
+                        }
+                        if (base in activeFolderWords) return@mapNotNull null
+                        val dict = OfflineDictionary.lookup(base, item.kanji, item.reading)
+                        val customR = VocabDatabase.getCachedCustomReading(base)
+                        val reading = customR ?: item.reading.ifBlank { dict.reading }
+                        WordCapture(base, reading, dict.english, item.sourceSentence)
+                    }.distinctBy { it.word }
+                    if (captures.isNotEmpty()) {
+                        db.ensureEntriesAndLinkToFolder(folder.id, captures)
+                        activeFolderWords.addAll(captures.map { it.word })
+                    }
+                }
+                val totalCount = activeFolderWords.size
+                withContext(Dispatchers.Main) {
+                    if (activeFolderId == folder.id) {
+                        bubbleView?.setRecordingFolderState(true, totalCount)
+                    }
+                }
+            } catch (_: Exception) {}
+        }
+    }
+
+    private fun stopSessionRecording() {
+        val name = activeFolderName ?: "Session"
+        val count = activeFolderWords.size
+        activeFolderId = null
+        activeFolderName = null
+        activeFolderWords.clear()
+        bubbleView?.setRecordingFolderState(false)
+        Toast.makeText(this, "Saved $count words to \"$name\"", Toast.LENGTH_SHORT).show()
     }
 
     private fun openFocusZoneEditor() {
@@ -1076,6 +1257,7 @@ class OverlayService : Service() {
         val vis = if (paused) View.GONE else View.VISIBLE
         if (paused) {
             dismissPeekPopup()
+            dismissSessionFolderPopup()
             clearPeekHitTargets()
             if (inspectModeEnabled) setInspectMode(false)
             eventDebounceJob?.cancel()
@@ -1212,7 +1394,7 @@ class OverlayService : Service() {
     }
 
     private fun onScreenChangeEvent() {
-        if (!autoScanEnabled || pausedForOwnUi || !isDeviceAwakeAndUnlocked() || peekPopupView != null || zoneEditorView != null) return
+        if (!autoScanEnabled || pausedForOwnUi || !isDeviceAwakeAndUnlocked() || peekPopupView != null || sessionFolderPopupView != null || zoneEditorView != null) return
         if (SystemClock.uptimeMillis() < ignoreScreenEventsUntilMs) return
         val allowed = isCurrentAppAllowedForAutoScan()
         syncAppFilterVisualState(allowed)
@@ -1236,7 +1418,7 @@ class OverlayService : Service() {
     }
 
     private suspend fun performAutoTick() {
-        if (pausedForOwnUi || !isDeviceAwakeAndUnlocked() || peekPopupView != null || zoneEditorView != null) return
+        if (pausedForOwnUi || !isDeviceAwakeAndUnlocked() || peekPopupView != null || sessionFolderPopupView != null || zoneEditorView != null) return
         val allowed = isCurrentAppAllowedForAutoScan()
         syncAppFilterVisualState(allowed)
         if (!allowed) return
@@ -1279,7 +1461,7 @@ class OverlayService : Service() {
     }
 
     private suspend fun performScan(isAuto: Boolean) {
-        if (pausedForOwnUi || !isDeviceAwakeAndUnlocked() || (isAuto && peekPopupView != null) || zoneEditorView != null) return
+        if (pausedForOwnUi || !isDeviceAwakeAndUnlocked() || (isAuto && (peekPopupView != null || sessionFolderPopupView != null)) || zoneEditorView != null) return
         if (isAuto) {
             val allowed = isCurrentAppAllowedForAutoScan()
             syncAppFilterVisualState(allowed)
@@ -1319,7 +1501,7 @@ class OverlayService : Service() {
                 Toast.makeText(this, "Could not capture screen — try tapping あ again", Toast.LENGTH_SHORT).show()
             }
         } finally {
-            captureManager?.setSuppressEvents(peekPopupView != null)
+            captureManager?.setSuppressEvents(peekPopupView != null || sessionFolderPopupView != null)
             if (!pausedForOwnUi) {
                 furiganaView?.visibility = View.VISIBLE
                 setPeekHitTargetsVisibility(View.VISIBLE)
@@ -1468,7 +1650,7 @@ class OverlayService : Service() {
             }
         }
 
-        if (OverlayPrefs.isSaveVocabEnabled(this@OverlayService)) {
+        if (OverlayPrefs.isSaveVocabEnabled(this@OverlayService) || activeFolderId != null) {
             recordNewWordsAsync(scanResult.detectedWords)
         }
 
@@ -1526,24 +1708,54 @@ class OverlayService : Service() {
         val currentSet = detectedWords.mapTo(HashSet()) { it.baseForm }
         val newlyAppeared = detectedWords.filter { it.baseForm !in lastScreenWords }
         lastScreenWords = currentSet
-        if (newlyAppeared.isEmpty()) return
+        val folderIdSnap = activeFolderId
+        val extraFolderLinks = if (folderIdSnap != null) {
+            val newSet = newlyAppeared.mapTo(HashSet()) { it.baseForm }
+            detectedWords.filter { it.baseForm !in newSet && it.baseForm !in activeFolderWords }
+        } else {
+            emptyList()
+        }
+        if (newlyAppeared.isEmpty() && extraFolderLinks.isEmpty()) return
 
         serviceScope.launch(Dispatchers.IO) {
             try {
                 OfflineDictionary.ensureLoaded(this@OverlayService)
-                val batch = newlyAppeared.mapNotNull { w ->
+                fun toWordCapture(w: DetectedWord): WordCapture? {
                     // Filter out 1-character mid-animation OCR noise (like stray 呼, 警, 未)
                     // unless it is a real standalone JMdict/JMnedict word (like 桜, 光, 銀)
                     if (w.baseForm.length == 1 && !OfflineDictionary.isKnownWordOrName(w.baseForm)) {
-                        return@mapNotNull null
+                        return null
                     }
                     val dict = OfflineDictionary.lookup(w.baseForm, w.surface, w.surfaceReading)
                     val customR = VocabDatabase.getCachedCustomReading(w.baseForm)
                     val reading = customR ?: w.surfaceReading.ifBlank { dict.reading }
-                    WordCapture(w.baseForm, reading, dict.english, w.sourceSentence)
+                    return WordCapture(w.baseForm, reading, dict.english, w.sourceSentence)
                 }
+
+                val db = VocabDatabase.getInstance(this@OverlayService)
+                val batch = newlyAppeared.mapNotNull(::toWordCapture)
                 if (batch.isNotEmpty()) {
-                    VocabDatabase.getInstance(this@OverlayService).recordBatchWithContext(batch)
+                    // Always record globally (seen_count, Words Seen Today, Recent, Unique Kanji)
+                    // AND link to activeFolderId inside the same transaction when REC is active.
+                    db.recordBatchWithContext(batch, activeFolderId = folderIdSnap)
+                    if (folderIdSnap != null) {
+                        activeFolderWords.addAll(batch.map { it.word })
+                    }
+                }
+                if (folderIdSnap != null && extraFolderLinks.isNotEmpty()) {
+                    val linkBatch = extraFolderLinks.mapNotNull(::toWordCapture).distinctBy { it.word }
+                    if (linkBatch.isNotEmpty()) {
+                        db.ensureEntriesAndLinkToFolder(folderIdSnap, linkBatch)
+                        activeFolderWords.addAll(linkBatch.map { it.word })
+                    }
+                }
+                if (folderIdSnap != null && activeFolderId == folderIdSnap) {
+                    val totalCount = activeFolderWords.size
+                    withContext(Dispatchers.Main) {
+                        if (activeFolderId == folderIdSnap) {
+                            bubbleView?.setRecordingFolderState(true, totalCount)
+                        }
+                    }
                 }
             } catch (_: Exception) {}
         }
@@ -1597,6 +1809,7 @@ class OverlayService : Service() {
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         dismissPeekPopup()
+        dismissSessionFolderPopup()
         clearPeekHitTargets()
         hideDismissTarget()
         closeFocusZoneEditor()
@@ -1660,6 +1873,10 @@ class OverlayService : Service() {
         }
 
         dismissPeekPopup()
+        dismissSessionFolderPopup()
+        activeFolderId = null
+        activeFolderName = null
+        activeFolderWords.clear()
         clearPeekHitTargets()
         hideDismissTarget()
         closeFocusZoneEditor()

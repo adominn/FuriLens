@@ -96,6 +96,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tvMasteryDetail: TextView
     private lateinit var tvJlptBreakdown: TextView
     private enum class ActivityChartMode { WORDS_SEEN, LEARNED, NEW_KANJI }
+    private enum class VocabViewMode { LIST, FOLDERS, CHART }
     private enum class QuizScreen { SETUP, ACTIVE, SUMMARY, HISTORY }
 
     private lateinit var tvStatTotalWords: TextView
@@ -148,6 +149,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var switchBubbleShowAuto: MaterialSwitch
     private lateinit var switchBubbleShowPeek: MaterialSwitch
     private lateinit var switchBubbleShowEn: MaterialSwitch
+    private lateinit var switchBubbleShowFolder: MaterialSwitch
+    private lateinit var switchFolderAskName: MaterialSwitch
     private lateinit var tvBubbleSizeLabel: TextView
     private lateinit var sliderBubbleScale: Slider
     private lateinit var switchAutoDefault: MaterialSwitch
@@ -172,13 +175,25 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tvVocabStats: TextView
     private lateinit var btnVocabTools: MaterialButton
     private lateinit var chipGroupVocabViewMode: ChipGroup
+    private lateinit var chipViewFolders: Chip
     private lateinit var containerVocabListMode: View
+    private lateinit var cardActiveFolderBanner: View
+    private lateinit var tvActiveFolderName: TextView
+    private lateinit var btnActiveFolderQuiz: MaterialButton
+    private lateinit var btnClearFolderFilter: MaterialButton
     private lateinit var etVocabSearch: TextInputEditText
     private lateinit var btnVocabFilter: MaterialButton
     private lateinit var tvVocabActiveFilters: TextView
     private lateinit var rvVocab: RecyclerView
     private lateinit var tvVocabEmpty: TextView
     private lateinit var vocabAdapter: VocabAdapter
+
+    // Vocab Session Folders views
+    private lateinit var containerVocabFoldersMode: View
+    private lateinit var btnCreateFolder: MaterialButton
+    private lateinit var rvFolders: RecyclerView
+    private lateinit var tvFoldersEmpty: TextView
+    private lateinit var folderAdapter: FolderAdapter
 
     // Vocab JLPT chart views
     private lateinit var containerVocabChartMode: View
@@ -200,7 +215,9 @@ class MainActivity : AppCompatActivity() {
     private var currentSort = VocabSort.RECENT
     private var currentQuery = ""
     private var currentVocabJlptFilter = "ALL"
-    private var currentChartMode = false
+    private var currentVocabViewMode = VocabViewMode.LIST
+    private var activeVocabFolderId: Long? = null
+    private var activeVocabFolderName: String? = null
     private var currentChartLevel = "N5"
     private var currentChartStatus: KanjiTileState? = null
 
@@ -211,6 +228,11 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tvQuizProgressBadge: TextView
 
     private lateinit var containerQuizSetup: View
+    private lateinit var cardQuizFolderBanner: View
+    private lateinit var tvQuizFolderBannerName: TextView
+    private lateinit var btnClearQuizFolder: MaterialButton
+    private var activeQuizFolderId: Long? = null
+    private var activeQuizFolderName: String? = null
     private lateinit var tvQuizPresetMatched: TextView
     private lateinit var tvQuizPresetSummary: TextView
     private lateinit var tvQuizPresetJlpt: TextView
@@ -480,6 +502,8 @@ class MainActivity : AppCompatActivity() {
         switchBubbleShowAuto = findViewById(R.id.switchBubbleShowAuto)
         switchBubbleShowPeek = findViewById(R.id.switchBubbleShowPeek)
         switchBubbleShowEn = findViewById(R.id.switchBubbleShowEn)
+        switchBubbleShowFolder = findViewById(R.id.switchBubbleShowFolder)
+        switchFolderAskName = findViewById(R.id.switchFolderAskName)
         tvBubbleSizeLabel = findViewById(R.id.tvBubbleSizeLabel)
         sliderBubbleScale = findViewById(R.id.sliderBubbleScale)
         switchAutoDefault = findViewById(R.id.switchAutoDefault)
@@ -502,12 +526,23 @@ class MainActivity : AppCompatActivity() {
         tvVocabStats = findViewById(R.id.tvVocabStats)
         btnVocabTools = findViewById(R.id.btnVocabTools)
         chipGroupVocabViewMode = findViewById(R.id.chipGroupVocabViewMode)
+        chipViewFolders = findViewById(R.id.chipViewFolders)
         containerVocabListMode = findViewById(R.id.containerVocabListMode)
+        cardActiveFolderBanner = findViewById(R.id.cardActiveFolderBanner)
+        tvActiveFolderName = findViewById(R.id.tvActiveFolderName)
+        btnActiveFolderQuiz = findViewById(R.id.btnActiveFolderQuiz)
+        btnClearFolderFilter = findViewById(R.id.btnClearFolderFilter)
         etVocabSearch = findViewById(R.id.etVocabSearch)
         btnVocabFilter = findViewById(R.id.btnVocabFilter)
         tvVocabActiveFilters = findViewById(R.id.tvVocabActiveFilters)
         rvVocab = findViewById(R.id.rvVocab)
         tvVocabEmpty = findViewById(R.id.tvVocabEmpty)
+
+        // Vocab Session Folders
+        containerVocabFoldersMode = findViewById(R.id.containerVocabFoldersMode)
+        btnCreateFolder = findViewById(R.id.btnCreateFolder)
+        rvFolders = findViewById(R.id.rvFolders)
+        tvFoldersEmpty = findViewById(R.id.tvFoldersEmpty)
 
         // Vocab JLPT chart
         containerVocabChartMode = findViewById(R.id.containerVocabChartMode)
@@ -531,6 +566,9 @@ class MainActivity : AppCompatActivity() {
         tvQuizProgressBadge = findViewById(R.id.tvQuizProgressBadge)
 
         containerQuizSetup = findViewById(R.id.containerQuizSetup)
+        cardQuizFolderBanner = findViewById(R.id.cardQuizFolderBanner)
+        tvQuizFolderBannerName = findViewById(R.id.tvQuizFolderBannerName)
+        btnClearQuizFolder = findViewById(R.id.btnClearQuizFolder)
         tvQuizPresetMatched = findViewById(R.id.tvQuizPresetMatched)
         tvQuizPresetSummary = findViewById(R.id.tvQuizPresetSummary)
         tvQuizPresetJlpt = findViewById(R.id.tvQuizPresetJlpt)
@@ -620,6 +658,11 @@ class MainActivity : AppCompatActivity() {
         switchBubbleShowAuto.isChecked = OverlayPrefs.isShowAutoBadge(this)
         switchBubbleShowPeek.isChecked = OverlayPrefs.isShowPeekBadge(this)
         switchBubbleShowEn.isChecked = OverlayPrefs.isShowEnglishBadge(this)
+        val showFolder = OverlayPrefs.isShowFolderBadge(this)
+        switchBubbleShowFolder.isChecked = showFolder
+        switchFolderAskName.isChecked = OverlayPrefs.isAskFolderNameOnRecord(this)
+        switchFolderAskName.isEnabled = showFolder
+        switchFolderAskName.alpha = if (showFolder) 1f else 0.45f
         val savedBubblePct = ((OverlayPrefs.getBubbleScale(this) * 100f) / 5f).roundToInt() * 5
         val clampedBubblePct = savedBubblePct.coerceIn(70, 130)
         sliderBubbleScale.value = clampedBubblePct.toFloat()
@@ -629,7 +672,11 @@ class MainActivity : AppCompatActivity() {
         syncQuizGradSettingsUi()
         reloadDashboard()
         if (tabVocab.visibility == View.VISIBLE) {
-            if (currentChartMode) reloadKanjiChart() else reloadVocabList()
+            when (currentVocabViewMode) {
+                VocabViewMode.CHART -> reloadKanjiChart()
+                VocabViewMode.FOLDERS -> reloadFoldersList()
+                VocabViewMode.LIST -> reloadVocabList()
+            }
         }
         if (tabQuiz.visibility == View.VISIBLE && quizSubScreen == QuizScreen.SETUP) {
             refreshQuizAvailableCount()
@@ -712,7 +759,11 @@ class MainActivity : AppCompatActivity() {
                     tabVocab.visibility = View.VISIBLE
                     tabQuiz.visibility = View.GONE
                     tabSettings.visibility = View.GONE
-                    if (currentChartMode) reloadKanjiChart() else reloadVocabList()
+                    when (currentVocabViewMode) {
+                        VocabViewMode.CHART -> reloadKanjiChart()
+                        VocabViewMode.FOLDERS -> reloadFoldersList()
+                        VocabViewMode.LIST -> reloadVocabList()
+                    }
                     true
                 }
                 R.id.nav_quiz -> {
@@ -771,6 +822,9 @@ class MainActivity : AppCompatActivity() {
         }
 
         btnSrsReviewNow.setOnClickListener {
+            activeQuizFolderId = null
+            activeQuizFolderName = null
+            syncQuizFolderBannerUi()
             quizStatusFilter = QuizStatusFilter.LEARNING
             quizFocus = QuizFocus.DUE_REVIEWS
             OverlayPrefs.setQuizStatusFilter(this, quizStatusFilter)
@@ -932,6 +986,24 @@ class MainActivity : AppCompatActivity() {
             OverlayPrefs.setShowEnglishBadge(this, isChecked)
             updateBubblePreview()
             notifyServiceRefreshSettings()
+        }
+
+        val initShowFolder = OverlayPrefs.isShowFolderBadge(this)
+        switchBubbleShowFolder.isChecked = initShowFolder
+        switchFolderAskName.isChecked = OverlayPrefs.isAskFolderNameOnRecord(this)
+        switchFolderAskName.isEnabled = initShowFolder
+        switchFolderAskName.alpha = if (initShowFolder) 1f else 0.45f
+
+        switchBubbleShowFolder.setOnCheckedChangeListener { _, isChecked ->
+            OverlayPrefs.setShowFolderBadge(this, isChecked)
+            switchFolderAskName.isEnabled = isChecked
+            switchFolderAskName.alpha = if (isChecked) 1f else 0.45f
+            updateBubblePreview()
+            notifyServiceRefreshSettings()
+        }
+
+        switchFolderAskName.setOnCheckedChangeListener { _, isChecked ->
+            OverlayPrefs.setAskFolderNameOnRecord(this, isChecked)
         }
 
         val initialBubblePct = ((OverlayPrefs.getBubbleScale(this) * 100f) / 5f).roundToInt() * 5
@@ -1478,7 +1550,8 @@ class MainActivity : AppCompatActivity() {
             showScanPill = switchBubbleShowScan.isChecked,
             showAutoBadge = switchBubbleShowAuto.isChecked,
             showPeekBadge = switchBubbleShowPeek.isChecked,
-            showEnBadge = switchBubbleShowEn.isChecked
+            showEnBadge = switchBubbleShowEn.isChecked,
+            showFolderBadge = switchBubbleShowFolder.isChecked
         )
     }
 
@@ -1565,17 +1638,45 @@ class MainActivity : AppCompatActivity() {
                 showAddOrEditCustomReadingDialog(entry.word, entry.reading)
             },
             onLongPressDelete = { entry ->
-                AlertDialog.Builder(this)
-                    .setTitle("Remove word?")
-                    .setMessage("Delete 「${entry.word}」 (${entry.reading}) from your Word List?")
-                    .setPositiveButton("Delete") { _, _ ->
-                        uiScope.launch(Dispatchers.IO) {
-                            VocabDatabase.getInstance(this@MainActivity).deleteWord(entry.word)
-                            withContext(Dispatchers.Main) { reloadVocabList() }
+                val curFolderId = activeVocabFolderId
+                val curFolderName = activeVocabFolderName
+                if (curFolderId != null) {
+                    AlertDialog.Builder(this)
+                        .setTitle("Remove word?")
+                        .setMessage("Remove 「${entry.word}」 (${entry.reading}) from \"$curFolderName\" (keeps it in main Word List) or delete everywhere?")
+                        .setPositiveButton("Remove from Folder") { _, _ ->
+                            uiScope.launch(Dispatchers.IO) {
+                                VocabDatabase.getInstance(this@MainActivity).removeWordFromFolder(curFolderId, entry.word)
+                                withContext(Dispatchers.Main) {
+                                    reloadVocabList()
+                                    reloadFoldersList()
+                                }
+                            }
                         }
-                    }
-                    .setNegativeButton("Cancel", null)
-                    .show()
+                        .setNeutralButton("Delete Everywhere") { _, _ ->
+                            uiScope.launch(Dispatchers.IO) {
+                                VocabDatabase.getInstance(this@MainActivity).deleteWord(entry.word)
+                                withContext(Dispatchers.Main) {
+                                    reloadVocabList()
+                                    reloadFoldersList()
+                                }
+                            }
+                        }
+                        .setNegativeButton("Cancel", null)
+                        .show()
+                } else {
+                    AlertDialog.Builder(this)
+                        .setTitle("Remove word?")
+                        .setMessage("Delete 「${entry.word}」 (${entry.reading}) from your Word List?")
+                        .setPositiveButton("Delete") { _, _ ->
+                            uiScope.launch(Dispatchers.IO) {
+                                VocabDatabase.getInstance(this@MainActivity).deleteWord(entry.word)
+                                withContext(Dispatchers.Main) { reloadVocabList() }
+                            }
+                        }
+                        .setNegativeButton("Cancel", null)
+                        .show()
+                }
             },
             onExportAnki = { entry ->
                 exportVocabEntryToAnki(entry)
@@ -1584,6 +1685,33 @@ class MainActivity : AppCompatActivity() {
 
         rvVocab.layoutManager = LinearLayoutManager(this)
         rvVocab.adapter = vocabAdapter
+
+        folderAdapter = FolderAdapter(
+            onOpen = { folder -> openFolderInWordList(folder) },
+            onQuiz = { folder -> launchQuizForFolder(folder) },
+            onRename = { folder -> showRenameFolderDialog(folder) },
+            onDelete = { folder -> confirmDeleteFolder(folder) }
+        )
+        rvFolders.layoutManager = LinearLayoutManager(this)
+        rvFolders.adapter = folderAdapter
+
+        btnCreateFolder.setOnClickListener { showCreateFolderDialog() }
+        btnClearFolderFilter.setOnClickListener {
+            activeVocabFolderId = null
+            activeVocabFolderName = null
+            cardActiveFolderBanner.visibility = View.GONE
+            reloadVocabList()
+        }
+        btnActiveFolderQuiz.setOnClickListener {
+            val fid = activeVocabFolderId ?: return@setOnClickListener
+            val fname = activeVocabFolderName ?: "Session"
+            uiScope.launch(Dispatchers.IO) {
+                val count = VocabDatabase.getInstance(this@MainActivity).getFolderWordCount(fid)
+                withContext(Dispatchers.Main) {
+                    launchQuizForFolder(VocabFolder(id = fid, name = fname, createdAt = 0L, updatedAt = 0L, wordCount = count))
+                }
+            }
+        }
 
         kanjiChartAdapter = KanjiChartAdapter(
             onTileClick = { item -> showKanjiTileDialog(item) },
@@ -1618,17 +1746,22 @@ class MainActivity : AppCompatActivity() {
         updateVocabFilterSummaryUi()
 
         chipGroupVocabViewMode.setOnCheckedStateChangeListener { _, checkedIds ->
-            val isChart = checkedIds.firstOrNull() == R.id.chipViewJlptChart
-            if (!isChart && ::kanjiChartAdapter.isInitialized) {
+            val newMode = when (checkedIds.firstOrNull()) {
+                R.id.chipViewFolders -> VocabViewMode.FOLDERS
+                R.id.chipViewJlptChart -> VocabViewMode.CHART
+                else -> VocabViewMode.LIST
+            }
+            if (newMode != VocabViewMode.CHART && ::kanjiChartAdapter.isInitialized) {
                 kanjiChartAdapter.clearSelection()
             }
-            currentChartMode = isChart
-            containerVocabListMode.visibility = if (isChart) View.GONE else View.VISIBLE
-            containerVocabChartMode.visibility = if (isChart) View.VISIBLE else View.GONE
-            if (isChart) {
-                reloadKanjiChart()
-            } else {
-                reloadVocabList()
+            currentVocabViewMode = newMode
+            containerVocabListMode.visibility = if (newMode == VocabViewMode.LIST) View.VISIBLE else View.GONE
+            containerVocabFoldersMode.visibility = if (newMode == VocabViewMode.FOLDERS) View.VISIBLE else View.GONE
+            containerVocabChartMode.visibility = if (newMode == VocabViewMode.CHART) View.VISIBLE else View.GONE
+            when (newMode) {
+                VocabViewMode.CHART -> reloadKanjiChart()
+                VocabViewMode.FOLDERS -> reloadFoldersList()
+                VocabViewMode.LIST -> reloadVocabList()
             }
         }
 
@@ -1889,6 +2022,7 @@ class MainActivity : AppCompatActivity() {
                         VocabDatabase.getInstance(this@MainActivity).clearAll()
                         withContext(Dispatchers.Main) {
                             reloadVocabList()
+                            reloadFoldersList()
                             reloadDashboard()
                         }
                     }
@@ -2019,8 +2153,9 @@ class MainActivity : AppCompatActivity() {
                 val (payload, summaryMsg) = when (action) {
                     SafJsonAction.EXPORT_BACKUP -> {
                         val snap = db.exportBackupSnapshot()
+                        val folderPart = if (snap.folders.isNotEmpty()) ", ${snap.folders.size} folders" else ""
                         BackupManager.serialize(snap) to
-                            "Backed up ${snap.vocab.size} words & ${snap.customReadings.size} custom readings"
+                            "Backed up ${snap.vocab.size} words, ${snap.customReadings.size} readings$folderPart"
                     }
                     SafJsonAction.EXPORT_PACK -> {
                         val custom = db.getAllCustomReadings()
@@ -2059,7 +2194,8 @@ class MainActivity : AppCompatActivity() {
                         val snap = BackupManager.deserialize(text)
                             ?: throw IllegalArgumentException("Not a valid FuriLens backup JSON")
                         val stats = db.restoreBackupSnapshot(snap)
-                        "Restored ${stats.vocabRestored} words, ${stats.customReadingsRestored} readings, ${stats.historyRestored} quiz runs"
+                        val folderPart = if (stats.foldersRestored > 0) ", ${stats.foldersRestored} folders" else ""
+                        "Restored ${stats.vocabRestored} words, ${stats.customReadingsRestored} readings, ${stats.historyRestored} quiz runs$folderPart"
                     }
                     SafJsonAction.IMPORT_PACK -> {
                         val pack = ReadingPackManager.parsePack(text)
@@ -2072,6 +2208,7 @@ class MainActivity : AppCompatActivity() {
                 withContext(Dispatchers.Main) {
                     reloadDashboard()
                     reloadVocabList()
+                    reloadFoldersList()
                     refreshQuizAvailableCount()
                     Toast.makeText(this@MainActivity, msg, Toast.LENGTH_LONG).show()
                 }
@@ -2189,15 +2326,176 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun reloadFoldersList() {
+        uiScope.launch(Dispatchers.IO) {
+            val db = VocabDatabase.getInstance(this@MainActivity)
+            val folders = db.listFolders()
+            val stats = db.getStats()
+            withContext(Dispatchers.Main) {
+                chipViewFolders.text = if (folders.isNotEmpty()) "Folders (${folders.size})" else "Folders"
+                if (currentVocabViewMode == VocabViewMode.FOLDERS) {
+                    tvVocabStats.text = "${folders.size} folder(s) · ${stats.total} total words"
+                }
+                folderAdapter.submitList(folders)
+                tvFoldersEmpty.visibility = if (folders.isEmpty()) View.VISIBLE else View.GONE
+            }
+        }
+    }
+
+    private fun showCreateFolderDialog() {
+        val density = resources.displayMetrics.density
+        val pad = (18 * density).toInt()
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(pad, (8 * density).toInt(), pad, 0)
+        }
+        val stamp = SimpleDateFormat("MMM d HH:mm", Locale.US).format(Date())
+        val input = EditText(this).apply {
+            hint = "Folder name (e.g. Kotone Commu 5)"
+            setText("Session · $stamp")
+            setSelection(0, text.length)
+            isSingleLine = true
+        }
+        container.addView(input)
+
+        AlertDialog.Builder(this)
+            .setTitle("New Session Folder")
+            .setMessage("Create a folder you can resume anytime from the REC bubble.")
+            .setView(container)
+            .setPositiveButton("Create") { _, _ ->
+                val name = input.text?.toString()?.trim().orEmpty().ifEmpty { "Session · $stamp" }
+                uiScope.launch(Dispatchers.IO) {
+                    VocabDatabase.getInstance(this@MainActivity).createFolder(name)
+                    withContext(Dispatchers.Main) {
+                        reloadFoldersList()
+                        Toast.makeText(this@MainActivity, "Created folder \"$name\"", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun showRenameFolderDialog(folder: VocabFolder) {
+        val density = resources.displayMetrics.density
+        val pad = (18 * density).toInt()
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(pad, (8 * density).toInt(), pad, 0)
+        }
+        val input = EditText(this).apply {
+            hint = "Folder name"
+            setText(folder.name)
+            setSelection(0, text.length)
+            isSingleLine = true
+        }
+        container.addView(input)
+
+        AlertDialog.Builder(this)
+            .setTitle("Rename Folder")
+            .setView(container)
+            .setPositiveButton("Save") { _, _ ->
+                val newName = input.text?.toString()?.trim().orEmpty()
+                if (newName.isEmpty()) return@setPositiveButton
+                uiScope.launch(Dispatchers.IO) {
+                    VocabDatabase.getInstance(this@MainActivity).renameFolder(folder.id, newName)
+                    withContext(Dispatchers.Main) {
+                        if (activeVocabFolderId == folder.id) {
+                            activeVocabFolderName = newName
+                            tvActiveFolderName.text = "● Folder: $newName"
+                        }
+                        if (activeQuizFolderId == folder.id) {
+                            activeQuizFolderName = newName
+                            syncQuizFolderBannerUi()
+                        }
+                        reloadFoldersList()
+                    }
+                }
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun confirmDeleteFolder(folder: VocabFolder) {
+        AlertDialog.Builder(this)
+            .setTitle("Delete folder \"${folder.name}\"?")
+            .setMessage("This removes the folder grouping only. All ${folder.wordCount} kanji word(s) will remain safely in your main Word List.")
+            .setPositiveButton("Delete Folder") { _, _ ->
+                uiScope.launch(Dispatchers.IO) {
+                    VocabDatabase.getInstance(this@MainActivity).deleteFolder(folder.id)
+                    withContext(Dispatchers.Main) {
+                        if (activeVocabFolderId == folder.id) {
+                            activeVocabFolderId = null
+                            activeVocabFolderName = null
+                            cardActiveFolderBanner.visibility = View.GONE
+                        }
+                        if (activeQuizFolderId == folder.id) {
+                            activeQuizFolderId = null
+                            activeQuizFolderName = null
+                            syncQuizFolderBannerUi()
+                        }
+                        reloadFoldersList()
+                        Toast.makeText(this@MainActivity, "Deleted folder \"${folder.name}\"", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun openFolderInWordList(folder: VocabFolder) {
+        activeVocabFolderId = folder.id
+        activeVocabFolderName = folder.name
+        tvActiveFolderName.text = "● Folder: ${folder.name}"
+        cardActiveFolderBanner.visibility = View.VISIBLE
+        if (currentVocabViewMode != VocabViewMode.LIST) {
+            chipGroupVocabViewMode.check(R.id.chipViewWordList)
+        } else {
+            reloadVocabList()
+        }
+    }
+
+    private fun launchQuizForFolder(folder: VocabFolder) {
+        if (folder.wordCount <= 0) {
+            Toast.makeText(
+                this,
+                "\"${folder.name}\" has no kanji words yet — tap REC on the bubble to capture words first.",
+                Toast.LENGTH_SHORT
+            ).show()
+            return
+        }
+        activeQuizFolderId = folder.id
+        activeQuizFolderName = folder.name
+        syncQuizFolderBannerUi()
+        // Default to All status inside a session folder so every captured word is ready to drill
+        quizStatusFilter = QuizStatusFilter.ALL
+        chipGroupQuizStatus.check(R.id.chipQuizStatusAll)
+        setQuizScreen(QuizScreen.SETUP)
+        bottomNav.selectedItemId = R.id.nav_quiz
+        refreshQuizAvailableCount()
+    }
+
+    private fun syncQuizFolderBannerUi() {
+        val fname = activeQuizFolderName
+        if (activeQuizFolderId != null && !fname.isNullOrBlank()) {
+            cardQuizFolderBanner.visibility = View.VISIBLE
+            tvQuizFolderBannerName.text = "● Quizzing folder: $fname"
+        } else {
+            cardQuizFolderBanner.visibility = View.GONE
+        }
+    }
+
     private fun reloadVocabList() {
         val query = currentQuery
         val filter = currentFilter
         val sort = currentSort
         val jlptFilter = currentVocabJlptFilter
+        val folderId = activeVocabFolderId
+        val folderName = activeVocabFolderName
         uiScope.launch(Dispatchers.IO) {
             OfflineDictionary.ensureLoaded(this@MainActivity)
             val db = VocabDatabase.getInstance(this@MainActivity)
-            val baseEntries = db.queryEntries(query, filter, sort)
+            val baseEntries = db.queryEntries(query, filter, sort, folderId = folderId)
             val entries = when (jlptFilter) {
                 "ALL" -> baseEntries
                 "OTHER" -> baseEntries.filter { OfflineDictionary.lookupJlptLevel(it.word) == null }
@@ -2220,20 +2518,25 @@ class MainActivity : AppCompatActivity() {
                 }
             }
             val stats = db.getStats()
+            val folderCount = db.listFolders().size
             withContext(Dispatchers.Main) {
+                chipViewFolders.text = if (folderCount > 0) "Folders ($folderCount)" else "Folders"
                 val baseSummary = "${stats.total} words · ${stats.learning} learning · ${stats.mastered} learned"
-                tvVocabStats.text = if (jlptFilter != "ALL" || query.isNotBlank() || filter != VocabFilter.ALL) {
-                    "$baseSummary · ${entries.size} shown"
-                } else {
-                    baseSummary
+                tvVocabStats.text = when {
+                    folderId != null -> "Folder \"${folderName ?: ""}\" · ${entries.size} shown"
+                    jlptFilter != "ALL" || query.isNotBlank() || filter != VocabFilter.ALL ->
+                        "$baseSummary · ${entries.size} shown"
+                    else -> baseSummary
                 }
                 vocabAdapter.submitList(entries, altReadingsMap, examplesMap)
                 if (entries.isEmpty()) {
                     tvVocabEmpty.visibility = View.VISIBLE
-                    tvVocabEmpty.text = if (stats.total == 0) {
-                        "No kanji words saved yet.\n\nStart FuriLens and play Gakumas — every detected kanji word will appear here with its reading, JLPT level, audio, and English meaning."
-                    } else {
-                        "No words match your current filter/search."
+                    tvVocabEmpty.text = when {
+                        folderId != null ->
+                            "No kanji words in \"${folderName ?: "this folder"}\" match your current filter.\n\nResume this folder from the REC bubble to capture words here."
+                        stats.total == 0 ->
+                            "No kanji words saved yet.\n\nStart FuriLens and play Gakumas — every detected kanji word will appear here with its reading, JLPT level, audio, and English meaning."
+                        else -> "No words match your current filter/search."
                     }
                 } else {
                     tvVocabEmpty.visibility = View.GONE
@@ -2440,6 +2743,9 @@ class MainActivity : AppCompatActivity() {
                 }
             }
             builder.setNeutralButton("View in List") { _, _ ->
+                activeVocabFolderId = null
+                activeVocabFolderName = null
+                cardActiveFolderBanner.visibility = View.GONE
                 currentVocabJlptFilter = "ALL"
                 currentFilter = VocabFilter.ALL
                 updateVocabFilterSummaryUi()
@@ -2491,6 +2797,14 @@ class MainActivity : AppCompatActivity() {
 
     private fun setupQuizTab() {
         restoreSavedQuizSetupUi()
+        syncQuizFolderBannerUi()
+
+        btnClearQuizFolder.setOnClickListener {
+            activeQuizFolderId = null
+            activeQuizFolderName = null
+            syncQuizFolderBannerUi()
+            refreshQuizAvailableCount()
+        }
 
         btnToggleQuizCustomize.setOnClickListener {
             val expand = containerQuizCustomize.visibility != View.VISIBLE
@@ -2849,9 +3163,10 @@ class MainActivity : AppCompatActivity() {
         btnQuizHistory.text = if (screen == QuizScreen.HISTORY) "Back" else "History"
 
         val activeStyleSuffix = if (quizPlayStyle == QuizPlayStyle.TIME_ATTACK) " · ${quizTimeLimitSec}s" else ""
+        val folderPrefix = activeQuizFolderName?.let { "[$it] " } ?: ""
         tvQuizHeaderSub.text = when (screen) {
             QuizScreen.SETUP -> "Customize status, priority, & style"
-            QuizScreen.ACTIVE -> "${quizStatusDisplayName(quizStatusFilter)} · ${quizFocusDisplayName(quizFocus)} · ${quizModeDisplayName(quizMode)}$activeStyleSuffix"
+            QuizScreen.ACTIVE -> "$folderPrefix${quizStatusDisplayName(quizStatusFilter)} · ${quizFocusDisplayName(quizFocus)} · ${quizModeDisplayName(quizMode)}$activeStyleSuffix"
             QuizScreen.SUMMARY -> "Session complete"
             QuizScreen.HISTORY -> "Past sessions & accuracy"
         }
@@ -2892,12 +3207,14 @@ class MainActivity : AppCompatActivity() {
         val countLimit = quizCountLimit
         val timeLimitSec = quizTimeLimitSec
         val skipCorrect = quizSkipCorrect
+        val folderId = activeQuizFolderId
+        val folderName = activeQuizFolderName
 
         quizCountJob?.cancel()
         quizCountJob = uiScope.launch(Dispatchers.IO) {
             OfflineDictionary.ensureLoaded(this@MainActivity)
             val allEntries = VocabDatabase.getInstance(this@MainActivity)
-                .queryEntries(query = "", filter = VocabFilter.ALL, sort = VocabSort.MOST_SEEN)
+                .queryEntries(query = "", filter = VocabFilter.ALL, sort = VocabSort.MOST_SEEN, folderId = folderId)
             val nowMs = System.currentTimeMillis()
             val scheduledDueCount = allEntries.count { SrsScheduler.isScheduledDue(it, nowMs) }
             val eligibleCount = KanjiQuizEngine.filterEligibleEntries(
@@ -2918,8 +3235,9 @@ class MainActivity : AppCompatActivity() {
                 } else {
                     if (countLimit <= 0) "All questions" else "$countLimit questions"
                 }
+                val folderTag = if (folderId != null && !folderName.isNullOrBlank()) "Folder: $folderName · " else ""
                 tvQuizPresetSummary.text =
-                    "${quizStatusDisplayName(status)} · ${quizFocusDisplayName(focus)} · ${quizModeDisplayName(mode)} · $styleText"
+                    "$folderTag${quizStatusDisplayName(status)} · ${quizFocusDisplayName(focus)} · ${quizModeDisplayName(mode)} · $styleText"
                 tvQuizPresetJlpt.text = "JLPT: ${formatJlptFilterSummary(jlpt)}" +
                     if (skipCorrect) " · Skipping mastered-right" else ""
 
@@ -2960,6 +3278,7 @@ class MainActivity : AppCompatActivity() {
         val playStyle = quizPlayStyle
         val countLimit = if (playStyle == QuizPlayStyle.TIME_ATTACK) 0 else quizCountLimit
         val skipCorrect = quizSkipCorrect
+        val folderId = activeQuizFolderId
 
         cancelQuizTimers()
         quizSessionJob?.cancel()
@@ -2967,7 +3286,7 @@ class MainActivity : AppCompatActivity() {
             try {
                 OfflineDictionary.ensureLoaded(this@MainActivity)
                 val allEntries = VocabDatabase.getInstance(this@MainActivity)
-                    .queryEntries(query = "", filter = VocabFilter.ALL, sort = VocabSort.MOST_SEEN)
+                    .queryEntries(query = "", filter = VocabFilter.ALL, sort = VocabSort.MOST_SEEN, folderId = folderId)
                 val generated = KanjiQuizEngine.generateSession(
                     allEntries = allEntries,
                     statusFilter = status,
@@ -3273,7 +3592,8 @@ class MainActivity : AppCompatActivity() {
             containerQuizGraduates.visibility = View.GONE
         }
 
-        val poolName = "${quizStatusDisplayName(quizStatusFilter)} · ${quizFocusDisplayName(quizFocus)}"
+        val folderPrefix = activeQuizFolderName?.let { "[$it] " } ?: ""
+        val poolName = "$folderPrefix${quizStatusDisplayName(quizStatusFilter)} · ${quizFocusDisplayName(quizFocus)}"
         val jlptSummary = formatJlptFilterSummary(quizJlptFilter)
         val modeName = if (quizPlayStyle == QuizPlayStyle.TIME_ATTACK) {
             "${quizModeDisplayName(quizMode)} · ${quizTimeLimitSec}s"

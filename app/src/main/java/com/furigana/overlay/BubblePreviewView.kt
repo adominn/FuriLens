@@ -28,6 +28,7 @@ class BubblePreviewView @JvmOverloads constructor(
     private var showAuto = OverlayPrefs.isShowAutoBadge(context)
     private var showPeek = OverlayPrefs.isShowPeekBadge(context)
     private var showEn = OverlayPrefs.isShowEnglishBadge(context)
+    private var showFolder = OverlayPrefs.isShowFolderBadge(context)
     private var previewExpanded = true
 
     private val captionView: TextView
@@ -39,6 +40,7 @@ class BubblePreviewView @JvmOverloads constructor(
     private val autoBadge: TextView
     private val peekBadge: TextView
     private val enBadge: TextView
+    private val folderBadge: TextView
 
     init {
         clipChildren = false
@@ -114,12 +116,14 @@ class BubblePreviewView @JvmOverloads constructor(
         autoBadge = makePill("AUTO ●", "#34D399", "#0D2B22", "#34D399")
         peekBadge = makePill("PEEK", "#9CA3AF", "#EC12151B", "#242933")
         enBadge = makePill("EN", "#9CA3AF", "#EC12151B", "#242933")
+        folderBadge = makePill("REC ●", "#FDA4AF", "#3B1522", "#FB7185")
 
         addView(captionView)
         addView(quickScanBtn)
         addView(autoBadge)
         addView(peekBadge)
         addView(enBadge)
+        addView(folderBadge)
         addView(bottomScanBtn)
         addView(handleContainer)
     }
@@ -145,13 +149,15 @@ class BubblePreviewView @JvmOverloads constructor(
         showScanPill: Boolean,
         showAutoBadge: Boolean,
         showPeekBadge: Boolean,
-        showEnBadge: Boolean
+        showEnBadge: Boolean,
+        showFolderBadge: Boolean = showFolder
     ) {
         previewScale = scale.coerceIn(0.70f, 1.30f)
         showScan = showScanPill
         showAuto = showAutoBadge
         showPeek = showPeekBadge
         showEn = showEnBadge
+        showFolder = showFolderBadge
         layoutBubbleInBox()
     }
 
@@ -173,11 +179,12 @@ class BubblePreviewView @JvmOverloads constructor(
         val satH = 24f * previewScale * density
         val orbitRadius = 47f * previewScale * density
 
-        val activeSats = ArrayList<TextView>(4).apply {
+        val activeSats = ArrayList<TextView>(5).apply {
             if (!showScan) add(quickScanBtn)
             if (showAuto) add(autoBadge)
             if (showPeek) add(peekBadge)
             if (showEn) add(enBadge)
+            if (showFolder) add(folderBadge)
         }
 
         val anchorX = boxW * 0.5f
@@ -202,7 +209,7 @@ class BubblePreviewView @JvmOverloads constructor(
         )
 
         scanLabel.textSize = (16.5f * previewScale).coerceIn(13f, 21f)
-        statusDot.visibility = if (showAuto || showPeek || showEn) View.VISIBLE else View.GONE
+        statusDot.visibility = if (showAuto || showPeek || showEn || showFolder) View.VISIBLE else View.GONE
 
         val cSize = kotlin.math.round(centerDiameter).toInt()
         handleContainer.layoutParams = (handleContainer.layoutParams as LayoutParams).apply {
@@ -228,7 +235,7 @@ class BubblePreviewView @JvmOverloads constructor(
             bottomScanBtn.visibility = View.GONE
         }
 
-        listOf(quickScanBtn, autoBadge, peekBadge, enBadge).forEach { it.visibility = View.GONE }
+        listOf(quickScanBtn, autoBadge, peekBadge, enBadge, folderBadge).forEach { it.visibility = View.GONE }
         if (previewExpanded) {
             val sW = kotlin.math.round(satW).toInt()
             val sH = kotlin.math.round(satH).toInt()

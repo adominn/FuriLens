@@ -234,4 +234,141 @@ class RadialBubbleLayoutTest {
             }
         }
     }
+
+    @Test
+    fun fourSatellitesWithBottomScanHaveCleanSeparationAndZeroClipping() {
+        // Real density=3f, scale=0.85f dimensions matching FloatingBubbleView
+        val d = 3f
+        val s = 0.85f
+        val cD = 44f * s * d
+        val oR = 47f * s * d
+        val sW = 45f * s * d
+        val sH = 24f * s * d
+        val bsW = 42f * s * d
+        val bsH = 18.5f * s * d
+        val bsGap = 2.5f * s * d
+        val m = 8f * d
+
+        // Center placement: check zero pairwise overlap between AUTO, PEEK, EN, REC
+        val centerRes = RadialBubbleLayout.compute(
+            anchorCenterX = 720f,
+            anchorCenterY = 1500f,
+            screenW = screenW,
+            screenH = screenH,
+            topInsetPx = topInset,
+            centerDiameterPx = cD,
+            orbitRadiusPx = oR,
+            satWidthPx = sW,
+            satHeightPx = sH,
+            satelliteCount = 4,
+            expanded = true,
+            marginPx = m,
+            bottomScanWidthPx = bsW,
+            bottomScanHeightPx = bsH,
+            bottomScanGapPx = bsGap
+        )
+        assertEquals(4, centerRes.satelliteLocals.size)
+        for (i in 0 until centerRes.satelliteLocals.size) {
+            for (j in i + 1 until centerRes.satelliteLocals.size) {
+                val a = centerRes.satelliteLocals[i]
+                val b = centerRes.satelliteLocals[j]
+                val overlaps = (a.centerX - sW / 2f < b.centerX + sW / 2f) &&
+                    (a.centerX + sW / 2f > b.centerX - sW / 2f) &&
+                    (a.centerY - sH / 2f < b.centerY + sH / 2f) &&
+                    (a.centerY + sH / 2f > b.centerY - sH / 2f)
+                assertTrue("Satellites $i and $j overlapped in 4-pill arc", !overlaps)
+            }
+        }
+
+        // All edges and corners stay inside bounds and never collide with bottom SCAN
+        val positions = listOf(
+            720f to 1500f,
+            80f to 1500f,
+            (screenW - 80f) to 1500f,
+            720f to (topInset + 80f),
+            720f to (screenH - 160f),
+            80f to (topInset + 80f),
+            (screenW - 80f) to (topInset + 80f),
+            80f to (screenH - 160f),
+            (screenW - 80f) to (screenH - 160f)
+        )
+        for ((ax, ay) in positions) {
+            val res = RadialBubbleLayout.compute(
+                anchorCenterX = ax,
+                anchorCenterY = ay,
+                screenW = screenW,
+                screenH = screenH,
+                topInsetPx = topInset,
+                centerDiameterPx = cD,
+                orbitRadiusPx = oR,
+                satWidthPx = sW,
+                satHeightPx = sH,
+                satelliteCount = 4,
+                expanded = true,
+                marginPx = m,
+                bottomScanWidthPx = bsW,
+                bottomScanHeightPx = bsH,
+                bottomScanGapPx = bsGap
+            )
+            assertEquals(4, res.satelliteLocals.size)
+            val bLoc = res.bottomScanLocal!!
+            val bx1 = bLoc.centerX - bsW / 2f
+            val bx2 = bLoc.centerX + bsW / 2f
+            val by1 = bLoc.centerY - bsH / 2f
+            val by2 = bLoc.centerY + bsH / 2f
+            for (sat in res.satelliteLocals) {
+                val sx = res.windowLeft + sat.centerX
+                val sy = res.windowTop + sat.centerY
+                assertTrue("4-sat clipped left at ($ax,$ay)", sx - sW / 2f >= m - 0.5f)
+                assertTrue("4-sat clipped right at ($ax,$ay)", sx + sW / 2f <= screenW - m + 0.5f)
+                assertTrue("4-sat clipped top at ($ax,$ay)", sy - sH / 2f >= topInset + m - 0.5f)
+                assertTrue("4-sat clipped bottom at ($ax,$ay)", sy + sH / 2f <= screenH - m + 0.5f)
+                val overlapsScan = (sat.centerX - sW / 2f < bx2) &&
+                    (sat.centerX + sW / 2f > bx1) &&
+                    (sat.centerY - sH / 2f < by2) &&
+                    (sat.centerY + sH / 2f > by1)
+                assertTrue("4-sat overlapped bottom SCAN at ($ax,$ay)", !overlapsScan)
+            }
+        }
+    }
+
+    @Test
+    fun fiveSatellitesWithoutBottomScanStayInsideBoundsAcrossEdgesAndCorners() {
+        val positions = listOf(
+            720f to 1500f,
+            90f to 1500f,
+            (screenW - 90f) to 1500f,
+            720f to (topInset + 90f),
+            720f to (screenH - 90f),
+            90f to (topInset + 90f),
+            (screenW - 90f) to (topInset + 90f),
+            90f to (screenH - 90f),
+            (screenW - 90f) to (screenH - 90f)
+        )
+        for ((ax, ay) in positions) {
+            val res = RadialBubbleLayout.compute(
+                anchorCenterX = ax,
+                anchorCenterY = ay,
+                screenW = screenW,
+                screenH = screenH,
+                topInsetPx = topInset,
+                centerDiameterPx = centerD,
+                orbitRadiusPx = orbitR,
+                satWidthPx = satW,
+                satHeightPx = satH,
+                satelliteCount = 5,
+                expanded = true,
+                marginPx = margin
+            )
+            assertEquals(5, res.satelliteLocals.size)
+            for (sat in res.satelliteLocals) {
+                val sx = res.windowLeft + sat.centerX
+                val sy = res.windowTop + sat.centerY
+                assertTrue("5-sat clipped left at ($ax,$ay)", sx - satW / 2f >= margin - 0.5f)
+                assertTrue("5-sat clipped right at ($ax,$ay)", sx + satW / 2f <= screenW - margin + 0.5f)
+                assertTrue("5-sat clipped top at ($ax,$ay)", sy - satH / 2f >= topInset + margin - 0.5f)
+                assertTrue("5-sat clipped bottom at ($ax,$ay)", sy + satH / 2f <= screenH - margin + 0.5f)
+            }
+        }
+    }
 }

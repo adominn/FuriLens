@@ -75,6 +75,8 @@ object OverlayPrefs {
     private const val KEY_BUBBLE_SHOW_AUTO = "bubble_show_auto"
     private const val KEY_BUBBLE_SHOW_PEEK = "bubble_show_peek"
     private const val KEY_BUBBLE_SHOW_EN = "bubble_show_en"
+    private const val KEY_BUBBLE_SHOW_FOLDER = "bubble_show_folder"
+    private const val KEY_FOLDER_ASK_NAME = "folder_ask_name"
     private const val KEY_BUBBLE_COMPACT = "bubble_compact"
     private const val KEY_BUBBLE_SCALE = "bubble_scale"
     private const val KEY_QUIZ_STATUS = "quiz_status"
@@ -237,6 +239,20 @@ object OverlayPrefs {
 
     fun setShowEnglishBadge(context: Context, show: Boolean) {
         prefs(context).edit().putBoolean(KEY_BUBBLE_SHOW_EN, show).apply()
+    }
+
+    fun isShowFolderBadge(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_BUBBLE_SHOW_FOLDER, true)
+
+    fun setShowFolderBadge(context: Context, show: Boolean) {
+        prefs(context).edit().putBoolean(KEY_BUBBLE_SHOW_FOLDER, show).apply()
+    }
+
+    fun isAskFolderNameOnRecord(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_FOLDER_ASK_NAME, true)
+
+    fun setAskFolderNameOnRecord(context: Context, ask: Boolean) {
+        prefs(context).edit().putBoolean(KEY_FOLDER_ASK_NAME, ask).apply()
     }
 
     fun isCompactBubbleEnabled(context: Context): Boolean =

@@ -21,23 +21,32 @@ data class BackupVocabItem(
     val exampleSentence: String
 )
 
+data class BackupFolderItem(
+    val name: String,
+    val createdAt: Long,
+    val updatedAt: Long,
+    val words: List<String>
+)
+
 data class BackupSnapshot(
     val version: Int = FORMAT_VERSION,
     val exportedAt: Long = System.currentTimeMillis(),
     val vocab: List<BackupVocabItem>,
     val customReadings: Map<String, String>,
-    val quizHistory: List<QuizHistoryEntry>
+    val quizHistory: List<QuizHistoryEntry>,
+    val folders: List<BackupFolderItem> = emptyList()
 ) {
     companion object {
         const val FORMAT_TAG = "furilens_backup"
-        const val FORMAT_VERSION = 1
+        const val FORMAT_VERSION = 2
     }
 }
 
 data class BackupRestoreStats(
     val vocabRestored: Int,
     val customReadingsRestored: Int,
-    val historyRestored: Int
+    val historyRestored: Int,
+    val foldersRestored: Int = 0
 )
 
 /**
@@ -79,13 +88,22 @@ object BackupManager {
                 "wordsGraduated" to h.wordsGraduated
             )
         }
+        val folderList = snapshot.folders.map { f ->
+            linkedMapOf<String, Any?>(
+                "name" to f.name,
+                "createdAt" to f.createdAt,
+                "updatedAt" to f.updatedAt,
+                "words" to f.words
+            )
+        }
         val root = linkedMapOf<String, Any?>(
             "format" to BackupSnapshot.FORMAT_TAG,
             "version" to snapshot.version,
             "exportedAt" to snapshot.exportedAt,
             "vocab" to vocabList,
             "customReadings" to customList,
-            "quizHistory" to historyList
+            "quizHistory" to historyList,
+            "folders" to folderList
         )
         return SimpleJson.stringify(root)
     }
@@ -159,12 +177,30 @@ object BackupManager {
             )
         }
 
+        val rawFolders = root["folders"] as? List<*> ?: emptyList<Any?>()
+        val folders = rawFolders.mapNotNull { item ->
+            val m = item as? Map<String, Any?> ?: return@mapNotNull null
+            val name = m["name"].asString().trim()
+            if (name.isEmpty()) return@mapNotNull null
+            val words = (m["words"] as? List<*> ?: emptyList<Any?>())
+                .map { it.asString().trim() }
+                .filter { it.isNotEmpty() }
+                .distinct()
+            BackupFolderItem(
+                name = name,
+                createdAt = m["createdAt"].asLong(0L),
+                updatedAt = m["updatedAt"].asLong(0L),
+                words = words
+            )
+        }
+
         return BackupSnapshot(
             version = version,
             exportedAt = exportedAt,
             vocab = vocab,
             customReadings = customReadings,
-            quizHistory = history
+            quizHistory = history,
+            folders = folders
         )
     }
 }

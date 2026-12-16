@@ -253,4 +253,85 @@ class Phase3Test {
         assertNotNull(fromCompounds)
         assertTrue(fromCompounds!!.japanese.contains("虚像世界"))
     }
+
+    @Test
+    fun backupManagerV2RoundTripsFoldersAndAcceptsLegacyV1Backups() {
+        val snap = BackupSnapshot(
+            exportedAt = 1_700_000_555_000L,
+            vocab = listOf(
+                BackupVocabItem("学園", "がくえん", "academy", 5, 1000L, 2000L, false, 0L, 0, 0, 0, 0L, ""),
+                BackupVocabItem("試験", "しけん", "exam", 3, 1000L, 2000L, true, 1500L, 2, 0, 2, 0L, "")
+            ),
+            customReadings = emptyMap(),
+            quizHistory = emptyList(),
+            folders = listOf(
+                BackupFolderItem(
+                    name = "Kotone Commu \"5\"",
+                    createdAt = 1000L,
+                    updatedAt = 2500L,
+                    words = listOf("学園", "試験")
+                ),
+                BackupFolderItem(
+                    name = "Empty Folder",
+                    createdAt = 2000L,
+                    updatedAt = 2000L,
+                    words = emptyList()
+                )
+            )
+        )
+
+        val json = BackupManager.serialize(snap)
+        val restored = BackupManager.deserialize(json)
+        assertNotNull(restored)
+        assertEquals(2, restored!!.version)
+        assertEquals(2, restored.folders.size)
+        assertEquals("Kotone Commu \"5\"", restored.folders[0].name)
+        assertEquals(listOf("学園", "試験"), restored.folders[0].words)
+        assertEquals(2500L, restored.folders[0].updatedAt)
+        assertEquals("Empty Folder", restored.folders[1].name)
+        assertTrue(restored.folders[1].words.isEmpty())
+
+        // Legacy v1 JSON (no "folders" field) still restores cleanly with empty folders list
+        val legacyV1 = """
+            {
+              "format": "furilens_backup",
+              "version": 1,
+              "exportedAt": 1700000000000,
+              "vocab": [
+                {"word":"学園","reading":"がくえん","english":"academy","seenCount":2,"firstSeenAt":1000,"lastSeenAt":2000,"mastered":false}
+              ],
+              "customReadings": [],
+              "quizHistory": []
+            }
+        """.trimIndent()
+        val parsedV1 = BackupManager.deserialize(legacyV1)
+        assertNotNull(parsedV1)
+        assertEquals(1, parsedV1!!.version)
+        assertEquals(1, parsedV1.vocab.size)
+        assertEquals(2, parsedV1.vocab[0].seenCount)
+        assertTrue(parsedV1.folders.isEmpty())
+    }
+
+    @Test
+    fun quizEngineHandlesSmallFolderSubsetWithFallbackDistractors() {
+        val now = 1_700_000_000_000L
+        val folderSubset = listOf(
+            VocabEntry("手毬", "てまり", "handball; Temari", 4, now, now, false),
+            VocabEntry("初星", "はつぼし", "first star", 2, now, now, true)
+        )
+        val questions = KanjiQuizEngine.generateSession(
+            allEntries = folderSubset,
+            statusFilter = QuizStatusFilter.ALL,
+            focus = QuizFocus.BALANCED,
+            mode = QuizMode.READING,
+            count = 10,
+            random = Random(7),
+            nowMs = now
+        )
+        assertEquals(2, questions.size)
+        for (q in questions) {
+            assertEquals(4, q.choices.size)
+            assertEquals(q.entry.reading, q.choices[q.correctIndex])
+        }
+    }
 }

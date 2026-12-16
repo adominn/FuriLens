@@ -6,7 +6,7 @@ An offline, lightweight Android overlay app built to display context-aware hirag
 
 👉 **[Download Latest APK (GitHub Releases)](https://github.com/adominn/FuriLens/releases/latest)**
 
-1. Open the link above on your Android phone and tap **`FuriLens-v1.3.0.apk`** under **Assets**.
+1. Open the link above on your Android phone and tap **`FuriLens-v1.4.0.apk`** under **Assets**.
 2. Tap the downloaded APK and allow **"Install unknown apps"** if prompted.
 3. Open **FuriLens** → grant **Display over other apps** and enable **Accessibility Service (Persistent Mode)** for screen-lock-safe scanning.
 
@@ -14,7 +14,8 @@ An offline, lightweight Android overlay app built to display context-aware hirag
 
 ## Features Implemented
 
-### Phase 3 Highlights
+### Session Kanji Folders (`REC`) & Phase 3 Highlights
+- **Session Kanji Folders (`REC`):** Toggleable coral `REC` badge on the floating radial bubble (`Settings → Floating Bubble → Show REC badge` & `Ask folder name when tapping REC`). Capture all kanji detected during a game chapter, song, or reading session into a named folder while still updating all global stats, then browse, filter, rename, delete, or **Quiz →** individual folders from **Library → Folders** (backed up in Backup JSON v2).
 - **SRS Review Engine & In-Game Sentence Mining:** 7-stage spaced repetition (`4h → 1d → 3d → 7d → 14d → 30d`), Home **SRS Reviews Due** banner, highlighted context sentences in Library & Quiz, and **Due Reviews** priority quiz mode.
 - **4 Overlay Furigana Themes:** Switch between **Cyan Night**, **Sakura**, **Warm Amber**, and **Clean White** with live preview in Settings.
 - **1-Tap AnkiDroid Mining & Community Reading Packs:** Export kanji cards directly into AnkiDroid (`+ Anki` with TSV clipboard fallback), install the built-in 45-term **Gakumas Idol Starter Pack**, and export/restore full JSON backups via Android SAF.

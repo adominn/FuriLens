@@ -29,6 +29,7 @@ class FloatingBubbleView(
     private val onAutoToggled: () -> Unit,
     private val onPeekToggled: () -> Unit,
     private val onEnglishToggled: () -> Unit = {},
+    private val onFolderToggled: () -> Unit = {},
     private val onDragStart: () -> Unit = {},
     private val onDragBy: (dx: Int, dy: Int, rawX: Float, rawY: Float) -> Unit,
     private val onDragEnd: (rawX: Float, rawY: Float) -> Unit = { _, _ -> },
@@ -43,11 +44,13 @@ class FloatingBubbleView(
     private var isEnModeActive = false
     private var isAutoActive = false
     private var isPeekActive = false
+    private var isRecActive = false
     private var isScanning = false
     private var showBottomScanPref = OverlayPrefs.isShowScanPill(context)
     private var showAutoPref = OverlayPrefs.isShowAutoBadge(context)
     private var showPeekPref = OverlayPrefs.isShowPeekBadge(context)
     private var showEnPref = OverlayPrefs.isShowEnglishBadge(context)
+    private var showFolderPref = OverlayPrefs.isShowFolderBadge(context)
     private var isExpanded = false
 
     private var anchorCenterX = 120f
@@ -64,6 +67,7 @@ class FloatingBubbleView(
     private val autoBadge: TextView
     private val peekBadge: TextView
     private val enBadge: TextView
+    private val folderBadge: TextView
 
     private val handleBg = GradientDrawable().apply {
         shape = GradientDrawable.OVAL
@@ -105,6 +109,13 @@ class FloatingBubbleView(
     }
 
     private val enBg = GradientDrawable().apply {
+        shape = GradientDrawable.RECTANGLE
+        cornerRadius = 14f * density
+        setColor(Color.argb(238, 18, 21, 27))
+        setStroke((1.0f * density).toInt(), Color.parseColor("#242933"))
+    }
+
+    private val folderBg = GradientDrawable().apply {
         shape = GradientDrawable.RECTANGLE
         cornerRadius = 14f * density
         setColor(Color.argb(238, 18, 21, 27))
@@ -173,11 +184,15 @@ class FloatingBubbleView(
         enBadge = createSatellitePill("EN", Color.parseColor("#9CA3AF"), enBg) {
             onEnglishToggled()
         }
+        folderBadge = createSatellitePill("REC", Color.parseColor("#9CA3AF"), folderBg) {
+            onFolderToggled()
+        }
 
         addView(quickScanBtn)
         addView(autoBadge)
         addView(peekBadge)
         addView(enBadge)
+        addView(folderBadge)
         addView(bottomScanBtn)
         addView(handleContainer)
 
@@ -260,11 +275,12 @@ class FloatingBubbleView(
     }
 
     private fun getActiveSatellites(): List<TextView> {
-        val list = ArrayList<TextView>(4)
+        val list = ArrayList<TextView>(5)
         if (!showBottomScanPref) list.add(quickScanBtn)
         if (showAutoPref) list.add(autoBadge)
         if (showPeekPref) list.add(peekBadge)
         if (showEnPref) list.add(enBadge)
+        if (showFolderPref) list.add(folderBadge)
         return list
     }
 
@@ -332,7 +348,7 @@ class FloatingBubbleView(
             bottomScanBtn.visibility = View.GONE
         }
 
-        val allSats = listOf(quickScanBtn, autoBadge, peekBadge, enBadge)
+        val allSats = listOf(quickScanBtn, autoBadge, peekBadge, enBadge, folderBadge)
         allSats.forEach { it.visibility = View.GONE }
 
         if (isExpanded) {
@@ -445,6 +461,7 @@ class FloatingBubbleView(
 
     private fun updateHandleDot() {
         val dotColor = when {
+            isRecActive -> Color.parseColor("#FB7185")
             isEnModeActive -> Color.parseColor("#A78BFA")
             isPeekActive -> Color.parseColor("#FBBF24")
             isAutoActive -> Color.parseColor("#34D399")
@@ -543,17 +560,35 @@ class FloatingBubbleView(
         updateHandleDot()
     }
 
+    fun setRecordingFolderState(active: Boolean, capturedCount: Int = 0) {
+        isRecActive = active
+        if (active) {
+            folderBg.setColor(Color.parseColor("#3B1522"))
+            folderBg.setStroke((1.1f * density).toInt(), Color.parseColor("#FB7185"))
+            folderBadge.setTextColor(Color.parseColor("#FDA4AF"))
+            folderBadge.text = if (capturedCount > 0) "REC $capturedCount" else "REC ●"
+        } else {
+            folderBg.setColor(Color.argb(238, 18, 21, 27))
+            folderBg.setStroke((1.0f * density).toInt(), Color.parseColor("#242933"))
+            folderBadge.setTextColor(Color.parseColor("#9CA3AF"))
+            folderBadge.text = "REC"
+        }
+        updateHandleDot()
+    }
+
     fun applyAppearancePrefs(
         showScan: Boolean,
         showAuto: Boolean,
         showPeek: Boolean,
         showEnglish: Boolean,
-        scale: Float
+        scale: Float,
+        showFolder: Boolean = OverlayPrefs.isShowFolderBadge(context)
     ) {
         showBottomScanPref = showScan
         showAutoPref = showAuto
         showPeekPref = showPeek
         showEnPref = showEnglish
+        showFolderPref = showFolder
         bubbleScale = scale.coerceIn(0.70f, 1.30f)
         updateCenterLabelSize()
         recomputeAndApplyLayout(notifyWindow = true)

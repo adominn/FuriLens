@@ -123,9 +123,11 @@ object RadialBubbleLayout {
         )
         val isCornerArc = (nearLeft || nearRight) && (nearTop || nearBottom)
         val effectiveRadius = when {
-            isCornerArc && satelliteCount >= 3 -> orbitRadiusPx * 1.32f
-            hasBottomScan && nearTop && satelliteCount >= 3 -> orbitRadiusPx * 1.32f
-            (nearLeft || nearRight || nearTop || nearBottom) && satelliteCount >= 3 -> orbitRadiusPx * 1.10f
+            satelliteCount >= 5 -> orbitRadiusPx * 1.38f
+            isCornerArc && satelliteCount >= 3 -> orbitRadiusPx * 1.34f
+            hasBottomScan && nearTop && satelliteCount >= 3 -> orbitRadiusPx * 1.34f
+            satelliteCount >= 4 -> orbitRadiusPx * 1.24f
+            (nearLeft || nearRight || nearTop || nearBottom) && satelliteCount >= 3 -> orbitRadiusPx * 1.12f
             else -> orbitRadiusPx
         }
 
@@ -217,7 +219,8 @@ object RadialBubbleLayout {
                     1 -> listOf(-90f)
                     2 -> listOf(-135f, -45f)
                     3 -> listOf(-150f, -90f, -30f)
-                    else -> listOf(-164f, -115f, -65f, -16f)
+                    4 -> listOf(-168f, -120f, -60f, -12f)
+                    else -> distributeSweep(count, -172f, -8f)
                 }
             }
             if (nearTop && !nearLeft && !nearRight) {
@@ -225,7 +228,8 @@ object RadialBubbleLayout {
                     1 -> listOf(0f)
                     2 -> listOf(180f, 0f)
                     3 -> listOf(180f, 146f, 0f)
-                    else -> listOf(180f, 146f, 34f, 0f)
+                    4 -> listOf(180f, 146f, 34f, 0f)
+                    else -> distributeSweep(count, 180f, 0f)
                 }
             }
             val sweep: Pair<Float, Float> = when {
@@ -257,7 +261,8 @@ object RadialBubbleLayout {
                 1 -> listOf(-90f)
                 2 -> listOf(-135f, -45f)
                 3 -> listOf(-135f, -45f, 90f)
-                else -> listOf(-135f, -45f, 45f, 135f)
+                4 -> listOf(-135f, -45f, 45f, 135f)
+                else -> listOf(-162f, -114f, -66f, -18f, 90f).take(count)
             }
         }
         return distributeSweep(count, sweep.first, sweep.second)

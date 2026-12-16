@@ -30,6 +30,15 @@ data class WordCapture(
     val exampleSentence: String = ""
 )
 
+data class VocabFolder(
+    val id: Long,
+    val name: String,
+    val createdAt: Long,
+    val updatedAt: Long,
+    val wordCount: Int = 0,
+    val learnedCount: Int = 0
+)
+
 data class VocabStats(
     val total: Int,
     val learning: Int,
@@ -144,6 +153,31 @@ class VocabDatabase private constructor(context: Context) :
         db.execSQL("CREATE INDEX idx_vocab_srs_due ON $TABLE_VOCAB(mastered, srs_stage, next_review_at)")
         createCustomReadingsTable(db)
         createQuizHistoryTable(db)
+        createFoldersTables(db)
+    }
+
+    private fun createFoldersTables(db: SQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS $TABLE_FOLDERS (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT NOT NULL,
+                created_at INTEGER NOT NULL,
+                updated_at INTEGER NOT NULL
+            )
+            """.trimIndent()
+        )
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS $TABLE_FOLDER_WORDS (
+                folder_id INTEGER NOT NULL,
+                word TEXT NOT NULL,
+                added_at INTEGER NOT NULL,
+                PRIMARY KEY (folder_id, word)
+            )
+            """.trimIndent()
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_folder_words_folder ON $TABLE_FOLDER_WORDS(folder_id, added_at DESC)")
     }
 
     private fun createCustomReadingsTable(db: SQLiteDatabase) {
@@ -219,6 +253,9 @@ class VocabDatabase private constructor(context: Context) :
             safeAddColumn(db, TABLE_VOCAB, "example_sentence", "TEXT NOT NULL DEFAULT ''")
             db.execSQL("CREATE INDEX IF NOT EXISTS idx_vocab_srs_due ON $TABLE_VOCAB(mastered, srs_stage, next_review_at)")
         }
+        if (oldVersion < 7) {
+            createFoldersTables(db)
+        }
     }
 
     /**
@@ -232,9 +269,15 @@ class VocabDatabase private constructor(context: Context) :
         )
     }
 
-    fun recordBatchWithContext(words: List<WordCapture>, nowMs: Long = System.currentTimeMillis()) {
+    fun recordBatchWithContext(
+        words: List<WordCapture>,
+        nowMs: Long = System.currentTimeMillis(),
+        activeFolderId: Long? = null
+    ) {
         if (words.isEmpty()) return
         val db = writableDatabase
+        val linkFolder = activeFolderId != null && activeFolderId > 0L
+        var linkedAny = false
         db.beginTransaction()
         try {
             for (cap in words) {
@@ -288,6 +331,19 @@ class VocabDatabase private constructor(context: Context) :
                     }
                     db.insertWithOnConflict(TABLE_VOCAB, null, cv, SQLiteDatabase.CONFLICT_IGNORE)
                 }
+                if (linkFolder) {
+                    val fcv = ContentValues().apply {
+                        put("folder_id", activeFolderId)
+                        put("word", word)
+                        put("added_at", nowMs)
+                    }
+                    db.insertWithOnConflict(TABLE_FOLDER_WORDS, null, fcv, SQLiteDatabase.CONFLICT_IGNORE)
+                    linkedAny = true
+                }
+            }
+            if (linkFolder && linkedAny) {
+                val ucv = ContentValues().apply { put("updated_at", nowMs) }
+                db.update(TABLE_FOLDERS, ucv, "id = ?", arrayOf(activeFolderId.toString()))
             }
             db.setTransactionSuccessful()
         } finally {
@@ -298,40 +354,49 @@ class VocabDatabase private constructor(context: Context) :
     fun queryEntries(
         query: String = "",
         filter: VocabFilter = VocabFilter.ALL,
-        sort: VocabSort = VocabSort.RECENT
+        sort: VocabSort = VocabSort.RECENT,
+        folderId: Long? = null
     ): List<VocabEntry> {
         val db = readableDatabase
         val whereClauses = mutableListOf<String>()
         val args = mutableListOf<String>()
 
         when (filter) {
-            VocabFilter.LEARNING -> whereClauses.add("mastered = 0")
-            VocabFilter.MASTERED -> whereClauses.add("mastered = 1")
+            VocabFilter.LEARNING -> whereClauses.add("v.mastered = 0")
+            VocabFilter.MASTERED -> whereClauses.add("v.mastered = 1")
             VocabFilter.ALL -> {}
         }
 
         val trimmed = query.trim()
-        val whereSql = if (whereClauses.isEmpty()) null else whereClauses.joinToString(" AND ")
+        val joinSql = if (folderId != null && folderId > 0L) {
+            whereClauses.add("fw.folder_id = ?")
+            args.add(folderId.toString())
+            "INNER JOIN $TABLE_FOLDER_WORDS fw ON v.word = fw.word"
+        } else {
+            ""
+        }
+        val whereSql = if (whereClauses.isEmpty()) "" else "WHERE " + whereClauses.joinToString(" AND ")
         val orderSql = when (sort) {
-            VocabSort.RECENT -> "last_seen_at DESC, seen_count DESC"
-            VocabSort.MOST_SEEN -> "seen_count DESC, last_seen_at DESC"
+            VocabSort.RECENT -> if (folderId != null && folderId > 0L) {
+                "ORDER BY fw.added_at DESC, v.last_seen_at DESC"
+            } else {
+                "ORDER BY v.last_seen_at DESC, v.seen_count DESC"
+            }
+            VocabSort.MOST_SEEN -> "ORDER BY v.seen_count DESC, v.last_seen_at DESC"
         }
 
         val results = mutableListOf<VocabEntry>()
-        db.query(
-            TABLE_VOCAB,
-            arrayOf(
-                "word", "reading", "english", "seen_count",
-                "first_seen_at", "last_seen_at", "mastered",
-                "quiz_correct_streak", "quiz_wrong_count",
-                "srs_stage", "next_review_at", "example_sentence"
-            ),
-            whereSql,
-            if (args.isEmpty()) null else args.toTypedArray(),
-            null,
-            null,
-            orderSql
-        ).use { c ->
+        val sql = """
+            SELECT v.word, v.reading, v.english, v.seen_count,
+                   v.first_seen_at, v.last_seen_at, v.mastered,
+                   v.quiz_correct_streak, v.quiz_wrong_count,
+                   v.srs_stage, v.next_review_at, v.example_sentence
+            FROM $TABLE_VOCAB v
+            $joinSql
+            $whereSql
+            $orderSql
+        """.trimIndent()
+        db.rawQuery(sql, if (args.isEmpty()) null else args.toTypedArray()).use { c ->
             while (c.moveToNext()) {
                 val entry = VocabEntry(
                     word = c.getString(0),
@@ -685,13 +750,185 @@ class VocabDatabase private constructor(context: Context) :
     }
 
     fun deleteWord(word: String) {
-        writableDatabase.delete(TABLE_VOCAB, "word = ?", arrayOf(word))
+        val db = writableDatabase
+        db.delete(TABLE_VOCAB, "word = ?", arrayOf(word))
+        db.delete(TABLE_FOLDER_WORDS, "word = ?", arrayOf(word))
         masteredWordsCache.remove(word)
     }
 
     fun clearAll() {
-        writableDatabase.delete(TABLE_VOCAB, null, null)
+        val db = writableDatabase
+        db.delete(TABLE_VOCAB, null, null)
+        db.delete(TABLE_FOLDER_WORDS, null, null)
         masteredWordsCache.clear()
+    }
+
+    // ---------- Session Folders CRUD ----------
+
+    fun createFolder(name: String, nowMs: Long = System.currentTimeMillis()): VocabFolder {
+        val cleanName = name.trim().ifEmpty { "Session" }
+        val cv = ContentValues().apply {
+            put("name", cleanName)
+            put("created_at", nowMs)
+            put("updated_at", nowMs)
+        }
+        val id = writableDatabase.insert(TABLE_FOLDERS, null, cv)
+        return VocabFolder(id = id, name = cleanName, createdAt = nowMs, updatedAt = nowMs)
+    }
+
+    fun renameFolder(folderId: Long, newName: String, nowMs: Long = System.currentTimeMillis()) {
+        val clean = newName.trim()
+        if (folderId <= 0L || clean.isEmpty()) return
+        val cv = ContentValues().apply {
+            put("name", clean)
+            put("updated_at", nowMs)
+        }
+        writableDatabase.update(TABLE_FOLDERS, cv, "id = ?", arrayOf(folderId.toString()))
+    }
+
+    /**
+     * Deletes a folder and its membership links only — keeps every kanji word safely in vocab_entries.
+     */
+    fun deleteFolder(folderId: Long) {
+        if (folderId <= 0L) return
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            db.delete(TABLE_FOLDER_WORDS, "folder_id = ?", arrayOf(folderId.toString()))
+            db.delete(TABLE_FOLDERS, "id = ?", arrayOf(folderId.toString()))
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    fun listFolders(limit: Int? = null): List<VocabFolder> {
+        val list = mutableListOf<VocabFolder>()
+        val limitSql = if (limit != null && limit > 0) "LIMIT $limit" else ""
+        val sql = """
+            SELECT f.id, f.name, f.created_at, f.updated_at,
+                   COUNT(v.word) AS word_cnt,
+                   COALESCE(SUM(CASE WHEN v.mastered = 1 THEN 1 ELSE 0 END), 0) AS learned_cnt
+            FROM $TABLE_FOLDERS f
+            LEFT JOIN $TABLE_FOLDER_WORDS fw ON f.id = fw.folder_id
+            LEFT JOIN $TABLE_VOCAB v ON fw.word = v.word
+            GROUP BY f.id
+            ORDER BY f.updated_at DESC, f.id DESC
+            $limitSql
+        """.trimIndent()
+        readableDatabase.rawQuery(sql, null).use { c ->
+            while (c.moveToNext()) {
+                list.add(
+                    VocabFolder(
+                        id = c.getLong(0),
+                        name = c.getString(1),
+                        createdAt = c.getLong(2),
+                        updatedAt = c.getLong(3),
+                        wordCount = c.getInt(4),
+                        learnedCount = c.getInt(5)
+                    )
+                )
+            }
+        }
+        return list
+    }
+
+    fun addWordsToFolder(
+        folderId: Long,
+        words: Collection<String>,
+        nowMs: Long = System.currentTimeMillis()
+    ): Int {
+        if (folderId <= 0L || words.isEmpty()) return 0
+        val db = writableDatabase
+        var added = 0
+        db.beginTransaction()
+        try {
+            for (raw in words) {
+                val w = raw.trim()
+                if (w.isEmpty()) continue
+                val cv = ContentValues().apply {
+                    put("folder_id", folderId)
+                    put("word", w)
+                    put("added_at", nowMs)
+                }
+                val rowId = db.insertWithOnConflict(TABLE_FOLDER_WORDS, null, cv, SQLiteDatabase.CONFLICT_IGNORE)
+                if (rowId != -1L) added++
+            }
+            if (added > 0) {
+                val ucv = ContentValues().apply { put("updated_at", nowMs) }
+                db.update(TABLE_FOLDERS, ucv, "id = ?", arrayOf(folderId.toString()))
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+        return added
+    }
+
+    /**
+     * Ensures each captured word exists in [TABLE_VOCAB] (without incrementing seen_count if already
+     * recorded) and links it into [TABLE_FOLDER_WORDS] for [folderId].
+     */
+    fun ensureEntriesAndLinkToFolder(
+        folderId: Long,
+        words: List<WordCapture>,
+        nowMs: Long = System.currentTimeMillis()
+    ): Int {
+        if (folderId <= 0L || words.isEmpty()) return 0
+        val db = writableDatabase
+        var added = 0
+        db.beginTransaction()
+        try {
+            for (cap in words) {
+                val word = cap.word.trim()
+                val reading = cap.reading.trim()
+                if (word.isEmpty() || reading.isEmpty()) continue
+                val sentenceRaw = cap.exampleSentence.trim().take(80)
+                val sentence = if (ExampleSentenceProvider.isMeaningfulMinedSentence(word, sentenceRaw)) sentenceRaw else ""
+                val vcv = ContentValues().apply {
+                    put("word", word)
+                    put("reading", reading)
+                    put("english", cap.english)
+                    put("seen_count", 1)
+                    put("first_seen_at", nowMs)
+                    put("last_seen_at", nowMs)
+                    put("mastered", 0)
+                    put("srs_stage", 0)
+                    put("next_review_at", 0L)
+                    put("example_sentence", sentence)
+                }
+                db.insertWithOnConflict(TABLE_VOCAB, null, vcv, SQLiteDatabase.CONFLICT_IGNORE)
+
+                val fcv = ContentValues().apply {
+                    put("folder_id", folderId)
+                    put("word", word)
+                    put("added_at", nowMs)
+                }
+                val rowId = db.insertWithOnConflict(TABLE_FOLDER_WORDS, null, fcv, SQLiteDatabase.CONFLICT_IGNORE)
+                if (rowId != -1L) added++
+            }
+            if (added > 0) {
+                val ucv = ContentValues().apply { put("updated_at", nowMs) }
+                db.update(TABLE_FOLDERS, ucv, "id = ?", arrayOf(folderId.toString()))
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+        return added
+    }
+
+    fun removeWordFromFolder(folderId: Long, word: String) {
+        if (folderId <= 0L || word.isBlank()) return
+        writableDatabase.delete(TABLE_FOLDER_WORDS, "folder_id = ? AND word = ?", arrayOf(folderId.toString(), word))
+    }
+
+    fun getFolderWordCount(folderId: Long): Int {
+        if (folderId <= 0L) return 0
+        return readableDatabase.rawQuery(
+            "SELECT COUNT(*) FROM $TABLE_FOLDER_WORDS fw INNER JOIN $TABLE_VOCAB v ON fw.word = v.word WHERE fw.folder_id = ?",
+            arrayOf(folderId.toString())
+        ).use { c -> if (c.moveToFirst()) c.getInt(0) else 0 }
     }
 
     /**
@@ -842,12 +1079,28 @@ class VocabDatabase private constructor(context: Context) :
                 )
             }
         }
+        val folderBackups = listFolders().map { f ->
+            val words = mutableListOf<String>()
+            readableDatabase.rawQuery(
+                "SELECT word FROM $TABLE_FOLDER_WORDS WHERE folder_id = ? ORDER BY added_at ASC",
+                arrayOf(f.id.toString())
+            ).use { c ->
+                while (c.moveToNext()) words.add(c.getString(0))
+            }
+            BackupFolderItem(
+                name = f.name,
+                createdAt = f.createdAt,
+                updatedAt = f.updatedAt,
+                words = words
+            )
+        }
         return BackupSnapshot(
             version = BackupSnapshot.FORMAT_VERSION,
             exportedAt = nowMs,
             vocab = vocabList,
             customReadings = getAllCustomReadings(),
-            quizHistory = getQuizHistory(limit = 500)
+            quizHistory = getQuizHistory(limit = 500),
+            folders = folderBackups
         )
     }
 
@@ -856,6 +1109,7 @@ class VocabDatabase private constructor(context: Context) :
         var vocabCount = 0
         var customCount = 0
         var historyCount = 0
+        var folderCount = 0
         db.beginTransaction()
         try {
             for (item in snapshot.vocab) {
@@ -912,11 +1166,40 @@ class VocabDatabase private constructor(context: Context) :
                 existingHistoryTimestamps.add(h.completedAt)
                 historyCount++
             }
+            val existingFoldersByName = HashMap<String, Long>()
+            db.rawQuery("SELECT id, name FROM $TABLE_FOLDERS", null).use { c ->
+                while (c.moveToNext()) existingFoldersByName[c.getString(1)] = c.getLong(0)
+            }
+            for (folder in snapshot.folders) {
+                val nowFallback = System.currentTimeMillis()
+                val fId = existingFoldersByName[folder.name] ?: run {
+                    val fcv = ContentValues().apply {
+                        put("name", folder.name)
+                        put("created_at", if (folder.createdAt > 0L) folder.createdAt else nowFallback)
+                        put("updated_at", if (folder.updatedAt > 0L) folder.updatedAt else nowFallback)
+                    }
+                    db.insert(TABLE_FOLDERS, null, fcv).also { id ->
+                        if (id > 0L) existingFoldersByName[folder.name] = id
+                    }
+                }
+                if (fId > 0L) {
+                    val addedAt = if (folder.updatedAt > 0L) folder.updatedAt else nowFallback
+                    for (w in folder.words) {
+                        val wcv = ContentValues().apply {
+                            put("folder_id", fId)
+                            put("word", w)
+                            put("added_at", addedAt)
+                        }
+                        db.insertWithOnConflict(TABLE_FOLDER_WORDS, null, wcv, SQLiteDatabase.CONFLICT_IGNORE)
+                    }
+                    folderCount++
+                }
+            }
             db.setTransactionSuccessful()
         } finally {
             db.endTransaction()
         }
-        return BackupRestoreStats(vocabCount, customCount, historyCount)
+        return BackupRestoreStats(vocabCount, customCount, historyCount, folderCount)
     }
 
     fun buildCsvExport(): String {
@@ -986,10 +1269,12 @@ class VocabDatabase private constructor(context: Context) :
 
     companion object {
         private const val DB_NAME = "furilens_vocab.db"
-        private const val DB_VERSION = 6
+        private const val DB_VERSION = 7
         private const val TABLE_VOCAB = "vocab_entries"
         private const val TABLE_CUSTOM_READINGS = "custom_readings"
         private const val TABLE_QUIZ_HISTORY = "quiz_history"
+        private const val TABLE_FOLDERS = "vocab_folders"
+        private const val TABLE_FOLDER_WORDS = "vocab_folder_words"
 
         internal fun computeDashboardRollup(rows: List<DashboardStatRow>, nowMs: Long): DashboardRollup {
             val cal = java.util.Calendar.getInstance().apply {
