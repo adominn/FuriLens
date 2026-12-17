@@ -47,4 +47,13 @@ object FrameDiffDetector {
 
         return (totalDiff.toFloat() / curr.size.toFloat()) >= globalThreshold
     }
+
+    fun measureGlobalDiff(prev: ByteArray?, curr: ByteArray): Float {
+        if (prev == null || prev.size != curr.size || curr.isEmpty()) return 255f
+        var totalDiff = 0L
+        for (i in curr.indices) {
+            totalDiff += abs((prev[i].toInt() and 0xFF) - (curr[i].toInt() and 0xFF))
+        }
+        return totalDiff.toFloat() / curr.size.toFloat()
+    }
 }

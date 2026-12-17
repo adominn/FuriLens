@@ -45,7 +45,7 @@ class FuriLensAccessibilityService : AccessibilityService() {
             private set
 
         @Volatile
-        var onWindowEventCallback: ((packageName: String?) -> Unit)? = null
+        var onWindowEventCallback: ((packageName: String?, isStateChange: Boolean) -> Unit)? = null
 
         @Volatile
         var onConnectionChangedListener: (() -> Unit)? = null
@@ -100,7 +100,13 @@ class FuriLensAccessibilityService : AccessibilityService() {
 
     private val screenshotExecutor = Executors.newSingleThreadExecutor()
     private val shotMutex = Mutex()
+    @Volatile
     private var lastShotMs = 0L
+
+    fun remainingCooldownMs(): Long {
+        val elapsed = SystemClock.uptimeMillis() - lastShotMs
+        return (MIN_SHOT_INTERVAL_MS - elapsed).coerceAtLeast(0L)
+    }
 
     override fun onServiceConnected() {
         super.onServiceConnected()
@@ -121,7 +127,10 @@ class FuriLensAccessibilityService : AccessibilityService() {
         if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED ||
             event.eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED
         ) {
-            onWindowEventCallback?.invoke(pkg)
+            onWindowEventCallback?.invoke(
+                pkg,
+                event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
+            )
         }
     }
 

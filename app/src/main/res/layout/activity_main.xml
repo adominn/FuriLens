@@ -2796,15 +2796,66 @@
                             android:textColor="@color/text_primary"
                             android:textSize="14sp" />
 
-                        <com.google.android.material.materialswitch.MaterialSwitch
-                            android:id="@+id/switchBubbleShowScan"
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="8dp"
+                            android:text="Bottom quick button (always visible)"
+                            android:textColor="@color/text_secondary"
+                            android:textSize="13sp"
+                            android:textStyle="bold" />
+
+                        <com.google.android.material.chip.ChipGroup
+                            android:id="@+id/chipGroupBubbleBottomAction"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="4dp"
-                            android:checked="true"
-                            android:text="Show SCAN button under bubble"
-                            android:textColor="@color/text_primary"
-                            android:textSize="14sp" />
+                            app:selectionRequired="true"
+                            app:singleSelection="true">
+
+                            <com.google.android.material.chip.Chip
+                                android:id="@+id/chipBubbleBottomScan"
+                                style="@style/Widget.FuriLens.FilterChip"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:checked="true"
+                                android:text="SCAN" />
+
+                            <com.google.android.material.chip.Chip
+                                android:id="@+id/chipBubbleBottomPeek"
+                                style="@style/Widget.FuriLens.FilterChip"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="PEEK" />
+
+                            <com.google.android.material.chip.Chip
+                                android:id="@+id/chipBubbleBottomAuto"
+                                style="@style/Widget.FuriLens.FilterChip"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="AUTO" />
+
+                            <com.google.android.material.chip.Chip
+                                android:id="@+id/chipBubbleBottomEn"
+                                style="@style/Widget.FuriLens.FilterChip"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="EN" />
+
+                            <com.google.android.material.chip.Chip
+                                android:id="@+id/chipBubbleBottomRec"
+                                style="@style/Widget.FuriLens.FilterChip"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="REC" />
+
+                            <com.google.android.material.chip.Chip
+                                android:id="@+id/chipBubbleBottomNone"
+                                style="@style/Widget.FuriLens.FilterChip"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="Off" />
+                        </com.google.android.material.chip.ChipGroup>
 
                         <com.google.android.material.materialswitch.MaterialSwitch
                             android:id="@+id/switchBubbleShowAuto"
@@ -3410,7 +3461,7 @@
                             android:layout_height="wrap_content"
                             android:layout_marginTop="8dp"
                             android:lineSpacingExtra="4dp"
-                            android:text="• Tap あ bubble: Open or close quick buttons (AUTO · PEEK · EN · REC)\n• Tap SCAN button: Scan screen right now (long-press あ to clear)\n• Drag bubble: Place anywhere on screen, or drop on bottom ✕ to close\n• Tap PEEK: Tap any kanji for meaning, audio, or Fix Reading\n• Tap EN: Switch between Furigana &amp; Full-English translation\n• Tap REC: Save kanji from this session into a folder"
+                            android:text="• Tap あ bubble: Open or close quick buttons (AUTO · PEEK · EN · REC)\n• Bottom quick button: Always visible under あ (customize in Settings: SCAN, PEEK, AUTO, EN, REC, or Off)\n• Drag bubble: Place anywhere on screen, or drop on bottom ✕ to close\n• Tap PEEK: Freeze screen &amp; tap any kanji instantly for meaning, audio, or Fix Reading\n• Tap EN: Switch between Furigana &amp; Full-English translation\n• Tap REC: Save kanji from this session into a folder"
                             android:textColor="@color/text_secondary"
                             android:textSize="12.5sp" />
 

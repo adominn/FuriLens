@@ -42,7 +42,6 @@ class FuriganaOverlayView(context: Context) : View(context) {
 
     var onItemTapped: ((FuriganaItem, RectF) -> Unit)? = null
     var onEmptySpaceTapped: (() -> Unit)? = null
-    var onPeekTargetsLaidOut: ((List<Pair<FuriganaItem, RectF>>) -> Unit)? = null
 
     private val peekPillBgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.FILL
@@ -168,20 +167,24 @@ class FuriganaOverlayView(context: Context) : View(context) {
     }
 
     private val placedPills = mutableListOf<RectF>()
-    private val peekTargetBoxes = mutableListOf<Pair<FuriganaItem, RectF>>()
     @Volatile
     private var lastDrawnPillsSnapshot: List<RectF> = emptyList()
     @Volatile
-    private var lastPeekTargetBoxesSnapshot: List<Pair<FuriganaItem, RectF>> = emptyList()
+    private var lastPlacedPairsSnapshot: List<Pair<FuriganaItem, RectF>> = emptyList()
+    @Volatile
+    private var lastPeekStatusPillRect: RectF? = null
     private val tempRect = RectF()
     private val glyphBounds = Rect()
 
     fun getRenderedPillRects(): List<RectF> = lastDrawnPillsSnapshot
 
-    fun getPlacedPeekTargets(): List<Pair<FuriganaItem, RectF>> = lastPeekTargetBoxesSnapshot
+    fun getPlacedPairsSnapshot(): List<Pair<FuriganaItem, RectF>> = lastPlacedPairsSnapshot
+
+    fun getPeekStatusPillRect(): RectF? = lastPeekStatusPillRect?.let { RectF(it) }
 
     fun setInspectMode(enabled: Boolean) {
         inspectMode = enabled
+        if (!enabled) lastPeekStatusPillRect = null
         invalidate()
     }
 
@@ -212,15 +215,14 @@ class FuriganaOverlayView(context: Context) : View(context) {
             items = emptyList()
             translatedBlocks = emptyList()
             lastDrawnPillsSnapshot = emptyList()
-            lastPeekTargetBoxesSnapshot = emptyList()
+            lastPlacedPairsSnapshot = emptyList()
             placedPairs.clear()
-            peekTargetBoxes.clear()
             invalidate()
         }
     }
 
     private fun drawPeekStatusPill(canvas: Canvas, viewW: Float) {
-        val label = "Peek · Tap any kanji"
+        val label = "Peek · Tap kanji  ✕"
         val dotRadius = 3.5f * density
         val dotGap = 7f * density
         val padH = 12f * density
@@ -231,6 +233,7 @@ class FuriganaOverlayView(context: Context) : View(context) {
         val left = (viewW - pillW) / 2f
         val top = 42f * density
         val rect = RectF(left, top, left + pillW, top + pillH)
+        lastPeekStatusPillRect = RectF(rect)
         val corner = pillH / 2f
         canvas.drawRoundRect(rect, corner, corner, peekPillBgPaint)
         canvas.drawRoundRect(rect, corner, corner, peekPillStrokePaint)
@@ -257,32 +260,28 @@ class FuriganaOverlayView(context: Context) : View(context) {
         // Sleek top-center Peek status pill (replaces full-screen perimeter border)
         if (inspectMode && viewW > 0 && viewH > 0) {
             drawPeekStatusPill(canvas, viewW)
+        } else {
+            lastPeekStatusPillRect = null
         }
 
         if (translatedBlocks.isNotEmpty()) {
             placedPills.clear()
             placedPairs.clear()
-            peekTargetBoxes.clear()
             drawTranslatedBlocks(canvas, viewW, viewH)
             lastDrawnPillsSnapshot = placedPills.map { RectF(it) }
-            lastPeekTargetBoxesSnapshot = emptyList()
+            lastPlacedPairsSnapshot = emptyList()
             return
         }
 
         if (items.isEmpty()) {
             lastDrawnPillsSnapshot = emptyList()
-            lastPeekTargetBoxesSnapshot = emptyList()
+            lastPlacedPairsSnapshot = emptyList()
             placedPairs.clear()
-            peekTargetBoxes.clear()
-            if (inspectMode) {
-                post { onPeekTargetsLaidOut?.invoke(emptyList()) }
-            }
             return
         }
 
         placedPills.clear()
         placedPairs.clear()
-        peekTargetBoxes.clear()
 
         // Compute per-line minimum clearance above/below so every word on the same line
         // chooses a consistent side (above vs below) instead of zig-zagging.
@@ -307,13 +306,7 @@ class FuriganaOverlayView(context: Context) : View(context) {
             }
         }
         lastDrawnPillsSnapshot = placedPills.map { RectF(it) }
-        if (inspectMode) {
-            val snap = peekTargetBoxes.map { it.first to RectF(it.second) }
-            lastPeekTargetBoxesSnapshot = snap
-            post { onPeekTargetsLaidOut?.invoke(snap) }
-        } else {
-            lastPeekTargetBoxesSnapshot = emptyList()
-        }
+        lastPlacedPairsSnapshot = placedPairs.map { it.first to RectF(it.second) }
     }
 
     private fun drawHorizontalFurigana(
@@ -438,12 +431,7 @@ class FuriganaOverlayView(context: Context) : View(context) {
         placedPairs.add(Pair(item, finalRect))
 
         if (inspectMode) {
-            val box = drawPeekBoundsBox(canvas, item, viewW, viewH)
-            val hitRect = RectF(box)
-            if (kotlin.math.abs(finalRect.centerX() - box.centerX()) <= max(box.width(), finalRect.width())) {
-                hitRect.union(finalRect)
-            }
-            peekTargetBoxes.add(item to hitRect)
+            drawPeekBoundsBox(canvas, item, viewW, viewH)
         }
 
         if (drawPill) {
@@ -495,12 +483,7 @@ class FuriganaOverlayView(context: Context) : View(context) {
         placedPills.add(rect)
         placedPairs.add(Pair(item, rect))
         if (inspectMode) {
-            val box = drawPeekBoundsBox(canvas, item, viewW, viewH)
-            val hitRect = RectF(box)
-            if (kotlin.math.abs(rect.centerY() - box.centerY()) <= max(box.height(), rect.height())) {
-                hitRect.union(rect)
-            }
-            peekTargetBoxes.add(item to hitRect)
+            drawPeekBoundsBox(canvas, item, viewW, viewH)
         }
         if (usePillBackdrop && !overlayTheme.forceTransparentPill) {
             canvas.drawRoundRect(rect, pillCornerRadius, pillCornerRadius, pillPaint)

@@ -97,6 +97,7 @@ class ScreenCaptureManager(
     @Volatile
     private var onScreenChangedCallback: (() -> Unit)? = null
 
+    @Volatile
     private var lastEventFingerprint: ByteArray? = null
     private var lastEventCheckMs = 0L
     private val readerLock = Any()
@@ -146,6 +147,10 @@ class ScreenCaptureManager(
         if (eventDrivenEnabled) {
             drainReaderAsync()
         }
+    }
+
+    fun updateEventFingerprint(fp: ByteArray) {
+        lastEventFingerprint = fp
     }
 
     private fun drainReaderAsync() {

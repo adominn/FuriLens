@@ -95,6 +95,71 @@ class EnglishCoverTest {
     }
 
     @Test
+    fun dialogueChangeWithStaticHudIsNotTreatedAsSameScene() {
+        val prev = listOf(
+            EnglishCoverStability.TranslatedBox("ログ", "Log", 820f, 120f),
+            EnglishCoverStability.TranslatedBox("早送り", "Fast Forward", 910f, 120f),
+            EnglishCoverStability.TranslatedBox("スキップ", "Skip", 1000f, 120f),
+            EnglishCoverStability.TranslatedBox("花海咲季", "Saki Hanami", 260f, 1760f),
+            EnglishCoverStability.TranslatedBox("今日はレッスン頑張ろう！", "Let's do our best at practice today!", 540f, 1900f)
+        )
+        val nextLine = listOf(
+            EnglishCoverStability.TranslatedBox("ログ", "Log", 820f, 120f),
+            EnglishCoverStability.TranslatedBox("早送り", "Fast Forward", 910f, 120f),
+            EnglishCoverStability.TranslatedBox("スキップ", "Skip", 1000f, 120f),
+            EnglishCoverStability.TranslatedBox("花海咲季", "Saki Hanami", 260f, 1760f),
+            EnglishCoverStability.TranslatedBox("次はボーカルの練習だよ！", "Next up is vocal practice!", 540f, 1900f)
+        )
+        assertFalse(EnglishCoverStability.isSameScene(prev, nextLine))
+    }
+
+    @Test
+    fun typewriterDialogueExpansionIsDetectedAsChange() {
+        val partial = listOf(
+            EnglishCoverStability.TranslatedBox("スキップ", "Skip", 1000f, 120f),
+            EnglishCoverStability.TranslatedBox("今日はレッスン", "Today is a lesson", 420f, 1900f)
+        )
+        val complete = listOf(
+            EnglishCoverStability.TranslatedBox("スキップ", "Skip", 1000f, 120f),
+            EnglishCoverStability.TranslatedBox("今日はレッスン頑張ろう！", "Let's do our best at practice today!", 450f, 1900f)
+        )
+        assertFalse(EnglishCoverStability.isSameScene(partial, complete))
+    }
+
+    @Test
+    fun shortPunctuatedDialogueChangeWithStaticHudUpdates() {
+        val prev = listOf(
+            EnglishCoverStability.TranslatedBox("ログ", "Log", 820f, 120f),
+            EnglishCoverStability.TranslatedBox("早送り", "Fast Forward", 910f, 120f),
+            EnglishCoverStability.TranslatedBox("スキップ", "Skip", 1000f, 120f),
+            EnglishCoverStability.TranslatedBox("はい！", "Yes!", 480f, 1900f)
+        )
+        val next = listOf(
+            EnglishCoverStability.TranslatedBox("ログ", "Log", 820f, 120f),
+            EnglishCoverStability.TranslatedBox("早送り", "Fast Forward", 910f, 120f),
+            EnglishCoverStability.TranslatedBox("スキップ", "Skip", 1000f, 120f),
+            EnglishCoverStability.TranslatedBox("いいえ！", "No!", 480f, 1900f)
+        )
+        assertFalse(EnglishCoverStability.isSameScene(prev, next))
+    }
+
+    @Test
+    fun retainUnchangedIndicesDropsChangedDialogueBeforeNetworkTranslation() {
+        val prev = listOf(
+            EnglishCoverStability.TranslatedBox("ログ", "Log", 820f, 120f),
+            EnglishCoverStability.TranslatedBox("スキップ", "Skip", 1000f, 120f),
+            EnglishCoverStability.TranslatedBox("今日はレッスン頑張ろう！", "Let's do our best at practice today!", 540f, 1900f)
+        )
+        val detectedNow = listOf(
+            EnglishCoverStability.DetectedBox("ログ", 822f, 121f),
+            EnglishCoverStability.DetectedBox("スキップ", 998f, 119f),
+            EnglishCoverStability.DetectedBox("次はボーカルの練習だよ！", 542f, 1902f)
+        )
+        val retainedIndices = EnglishCoverStability.findRetainedBlockIndices(prev, detectedNow)
+        assertEquals(listOf(0, 1), retainedIndices)
+    }
+
+    @Test
     fun splitLineByHorizontalGapsSeparatesRowButtonsWithoutSplittingSentences() {
         // Simulates a single OCR line containing 3 spaced menu buttons on the same Y row:
         // [アーカイブ]    [衣装設定]    [ランキング]

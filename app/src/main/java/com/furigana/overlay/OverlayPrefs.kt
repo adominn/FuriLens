@@ -72,6 +72,7 @@ object OverlayPrefs {
     private const val KEY_HIDE_MASTERED = "hide_mastered"
     private const val KEY_ENGLISH_OVERLAY_MODE = "english_overlay_mode"
     private const val KEY_BUBBLE_SHOW_SCAN = "bubble_show_scan"
+    private const val KEY_BUBBLE_BOTTOM_ACTION = "bubble_bottom_action"
     private const val KEY_BUBBLE_SHOW_AUTO = "bubble_show_auto"
     private const val KEY_BUBBLE_SHOW_PEEK = "bubble_show_peek"
     private const val KEY_BUBBLE_SHOW_EN = "bubble_show_en"
@@ -215,10 +216,31 @@ object OverlayPrefs {
     }
 
     fun isShowScanPill(context: Context): Boolean =
-        prefs(context).getBoolean(KEY_BUBBLE_SHOW_SCAN, true)
+        getBubbleBottomAction(context) == BubbleBottomAction.SCAN
 
     fun setShowScanPill(context: Context, show: Boolean) {
-        prefs(context).edit().putBoolean(KEY_BUBBLE_SHOW_SCAN, show).apply()
+        setBubbleBottomAction(context, if (show) BubbleBottomAction.SCAN else BubbleBottomAction.NONE)
+    }
+
+    fun getBubbleBottomAction(context: Context): BubbleBottomAction {
+        val p = prefs(context)
+        if (p.contains(KEY_BUBBLE_BOTTOM_ACTION)) {
+            return BubbleBottomAction.fromKey(
+                p.getString(KEY_BUBBLE_BOTTOM_ACTION, BubbleBottomAction.SCAN.key)
+            )
+        }
+        return if (p.getBoolean(KEY_BUBBLE_SHOW_SCAN, true)) {
+            BubbleBottomAction.SCAN
+        } else {
+            BubbleBottomAction.NONE
+        }
+    }
+
+    fun setBubbleBottomAction(context: Context, action: BubbleBottomAction) {
+        prefs(context).edit()
+            .putString(KEY_BUBBLE_BOTTOM_ACTION, action.key)
+            .putBoolean(KEY_BUBBLE_SHOW_SCAN, action == BubbleBottomAction.SCAN)
+            .apply()
     }
 
     fun isShowAutoBadge(context: Context): Boolean =

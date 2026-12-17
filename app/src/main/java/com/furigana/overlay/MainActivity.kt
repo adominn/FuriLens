@@ -148,7 +148,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tvGeminiKeyStatus: TextView
     private lateinit var btnSetGeminiKey: MaterialButton
     private lateinit var switchBubbleEdgeDock: MaterialSwitch
-    private lateinit var switchBubbleShowScan: MaterialSwitch
+    private lateinit var chipGroupBubbleBottomAction: ChipGroup
+    private var updatingBubbleBottomUi = false
     private lateinit var switchBubbleShowAuto: MaterialSwitch
     private lateinit var switchBubbleShowPeek: MaterialSwitch
     private lateinit var switchBubbleShowEn: MaterialSwitch
@@ -510,7 +511,7 @@ class MainActivity : AppCompatActivity() {
         tvGeminiKeyStatus = findViewById(R.id.tvGeminiKeyStatus)
         btnSetGeminiKey = findViewById(R.id.btnSetGeminiKey)
         switchBubbleEdgeDock = findViewById(R.id.switchBubbleEdgeDock)
-        switchBubbleShowScan = findViewById(R.id.switchBubbleShowScan)
+        chipGroupBubbleBottomAction = findViewById(R.id.chipGroupBubbleBottomAction)
         switchBubbleShowAuto = findViewById(R.id.switchBubbleShowAuto)
         switchBubbleShowPeek = findViewById(R.id.switchBubbleShowPeek)
         switchBubbleShowEn = findViewById(R.id.switchBubbleShowEn)
@@ -666,15 +667,13 @@ class MainActivity : AppCompatActivity() {
         switchEnUseGemini.isChecked = OverlayPrefs.isEnUseGeminiEnabled(this)
         refreshGeminiKeyUi()
         switchBubbleEdgeDock.isChecked = OverlayPrefs.isBubbleEdgeDockEnabled(this)
-        switchBubbleShowScan.isChecked = OverlayPrefs.isShowScanPill(this)
         switchBubbleShowAuto.isChecked = OverlayPrefs.isShowAutoBadge(this)
         switchBubbleShowPeek.isChecked = OverlayPrefs.isShowPeekBadge(this)
         switchBubbleShowEn.isChecked = OverlayPrefs.isShowEnglishBadge(this)
         val showFolder = OverlayPrefs.isShowFolderBadge(this)
         switchBubbleShowFolder.isChecked = showFolder
         switchFolderAskName.isChecked = OverlayPrefs.isAskFolderNameOnRecord(this)
-        switchFolderAskName.isEnabled = showFolder
-        switchFolderAskName.alpha = if (showFolder) 1f else 0.45f
+        syncBubbleBottomActionUi(OverlayPrefs.getBubbleBottomAction(this))
         val savedBubblePct = ((OverlayPrefs.getBubbleScale(this) * 100f) / 5f).roundToInt() * 5
         val clampedBubblePct = savedBubblePct.coerceIn(70, 130)
         sliderBubbleScale.value = clampedBubblePct.toFloat()
@@ -990,9 +989,19 @@ class MainActivity : AppCompatActivity() {
             notifyServiceRefreshSettings()
         }
 
-        switchBubbleShowScan.isChecked = OverlayPrefs.isShowScanPill(this)
-        switchBubbleShowScan.setOnCheckedChangeListener { _, isChecked ->
-            OverlayPrefs.setShowScanPill(this, isChecked)
+        syncBubbleBottomActionUi(OverlayPrefs.getBubbleBottomAction(this))
+        chipGroupBubbleBottomAction.setOnCheckedStateChangeListener { _, checkedIds ->
+            if (updatingBubbleBottomUi) return@setOnCheckedStateChangeListener
+            val action = when (checkedIds.firstOrNull()) {
+                R.id.chipBubbleBottomPeek -> BubbleBottomAction.PEEK
+                R.id.chipBubbleBottomAuto -> BubbleBottomAction.AUTO
+                R.id.chipBubbleBottomEn -> BubbleBottomAction.EN
+                R.id.chipBubbleBottomRec -> BubbleBottomAction.REC
+                R.id.chipBubbleBottomNone -> BubbleBottomAction.NONE
+                else -> BubbleBottomAction.SCAN
+            }
+            OverlayPrefs.setBubbleBottomAction(this, action)
+            syncBubbleBottomActionUi(action)
             updateBubblePreview()
             notifyServiceRefreshSettings()
         }
@@ -1007,13 +1016,11 @@ class MainActivity : AppCompatActivity() {
         val initShowFolder = OverlayPrefs.isShowFolderBadge(this)
         switchBubbleShowFolder.isChecked = initShowFolder
         switchFolderAskName.isChecked = OverlayPrefs.isAskFolderNameOnRecord(this)
-        switchFolderAskName.isEnabled = initShowFolder
-        switchFolderAskName.alpha = if (initShowFolder) 1f else 0.45f
+        syncBubbleBottomActionUi(OverlayPrefs.getBubbleBottomAction(this))
 
         switchBubbleShowFolder.setOnCheckedChangeListener { _, isChecked ->
             OverlayPrefs.setShowFolderBadge(this, isChecked)
-            switchFolderAskName.isEnabled = isChecked
-            switchFolderAskName.alpha = if (isChecked) 1f else 0.45f
+            syncBubbleBottomActionUi(OverlayPrefs.getBubbleBottomAction(this))
             updateBubblePreview()
             notifyServiceRefreshSettings()
         }
@@ -1564,10 +1571,69 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun syncBubbleBottomActionUi(action: BubbleBottomAction) {
+        updatingBubbleBottomUi = true
+        try {
+            val chipId = when (action) {
+                BubbleBottomAction.PEEK -> R.id.chipBubbleBottomPeek
+                BubbleBottomAction.AUTO -> R.id.chipBubbleBottomAuto
+                BubbleBottomAction.EN -> R.id.chipBubbleBottomEn
+                BubbleBottomAction.REC -> R.id.chipBubbleBottomRec
+                BubbleBottomAction.NONE -> R.id.chipBubbleBottomNone
+                BubbleBottomAction.SCAN -> R.id.chipBubbleBottomScan
+            }
+            if (chipGroupBubbleBottomAction.checkedChipId != chipId) {
+                chipGroupBubbleBottomAction.check(chipId)
+            }
+        } finally {
+            updatingBubbleBottomUi = false
+        }
+
+        fun applyBadgeSwitchState(
+            sw: MaterialSwitch,
+            normalText: String,
+            pinnedText: String,
+            isPinned: Boolean
+        ) {
+            sw.text = if (isPinned) pinnedText else normalText
+            sw.isEnabled = !isPinned
+            sw.alpha = if (isPinned) 0.50f else 1f
+        }
+
+        applyBadgeSwitchState(
+            switchBubbleShowAuto,
+            normalText = "Show AUTO badge (toggle auto-scan)",
+            pinnedText = "AUTO badge (pinned to bottom button)",
+            isPinned = action == BubbleBottomAction.AUTO
+        )
+        applyBadgeSwitchState(
+            switchBubbleShowPeek,
+            normalText = "Show PEEK badge (tap kanji for meaning & audio)",
+            pinnedText = "PEEK badge (pinned to bottom button)",
+            isPinned = action == BubbleBottomAction.PEEK
+        )
+        applyBadgeSwitchState(
+            switchBubbleShowEn,
+            normalText = "Show EN badge (Full-English Cover mode)",
+            pinnedText = "EN badge (pinned to bottom button)",
+            isPinned = action == BubbleBottomAction.EN
+        )
+        applyBadgeSwitchState(
+            switchBubbleShowFolder,
+            normalText = "Show REC badge (save session kanji to folder)",
+            pinnedText = "REC badge (pinned to bottom button)",
+            isPinned = action == BubbleBottomAction.REC
+        )
+
+        val folderAccessible = switchBubbleShowFolder.isChecked || action == BubbleBottomAction.REC
+        switchFolderAskName.isEnabled = folderAccessible
+        switchFolderAskName.alpha = if (folderAccessible) 1f else 0.45f
+    }
+
     private fun updateBubblePreview() {
         bubblePreview.updatePreview(
             scale = OverlayPrefs.getBubbleScale(this),
-            showScanPill = switchBubbleShowScan.isChecked,
+            bottomButtonAction = OverlayPrefs.getBubbleBottomAction(this),
             showAutoBadge = switchBubbleShowAuto.isChecked,
             showPeekBadge = switchBubbleShowPeek.isChecked,
             showEnBadge = switchBubbleShowEn.isChecked,

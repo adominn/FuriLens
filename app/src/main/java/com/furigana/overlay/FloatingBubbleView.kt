@@ -15,10 +15,10 @@ import kotlin.math.abs
 
 /**
  * Smart freely-floating radial controller:
- * - Collapsed: sleek scalable circular "あ/EN" button with an optional persistent "SCAN" pill right beneath it.
- * - Tap "あ/EN": toggles radial toggle pills ("AUTO", "PEEK", "EN", plus "Scan" if bottom pill is hidden)
- *   around the circle, staying open until tapped again, automatically shifting away from screen edges & corners so no pill is ever clipped.
- * - Tap "SCAN": triggers immediate scan cleanly without collapsing the radial menu.
+ * - Collapsed: sleek scalable circular "あ/EN" button with a customizable persistent quick-action pill
+ *   directly beneath it (SCAN, PEEK, AUTO, EN, REC, or hidden).
+ * - Tap "あ/EN": toggles radial toggle pills around the circle, staying open until tapped again,
+ *   automatically shifting away from screen edges & corners so no pill is ever clipped.
  * - Drag circle: moves freely anywhere on screen and stays where placed.
  */
 @SuppressLint("ViewConstructor")
@@ -30,6 +30,7 @@ class FloatingBubbleView(
     private val onPeekToggled: () -> Unit,
     private val onEnglishToggled: () -> Unit = {},
     private val onFolderToggled: () -> Unit = {},
+    private val onOutsideScreenTapped: () -> Unit = {},
     private val onDragStart: () -> Unit = {},
     private val onDragBy: (dx: Int, dy: Int, rawX: Float, rawY: Float) -> Unit,
     private val onDragEnd: (rawX: Float, rawY: Float) -> Unit = { _, _ -> },
@@ -45,8 +46,9 @@ class FloatingBubbleView(
     private var isAutoActive = false
     private var isPeekActive = false
     private var isRecActive = false
+    private var recCapturedCount = 0
     private var isScanning = false
-    private var showBottomScanPref = OverlayPrefs.isShowScanPill(context)
+    private var bottomActionPref = OverlayPrefs.getBubbleBottomAction(context)
     private var showAutoPref = OverlayPrefs.isShowAutoBadge(context)
     private var showPeekPref = OverlayPrefs.isShowPeekBadge(context)
     private var showEnPref = OverlayPrefs.isShowEnglishBadge(context)
@@ -62,7 +64,7 @@ class FloatingBubbleView(
     private val handleContainer: FrameLayout
     private val scanButton: TextView
     private val statusDot: View
-    private val bottomScanBtn: TextView
+    private val bottomActionBtn: TextView
     private val quickScanBtn: TextView
     private val autoBadge: TextView
     private val peekBadge: TextView
@@ -80,7 +82,7 @@ class FloatingBubbleView(
         setColor(Color.TRANSPARENT)
     }
 
-    private val bottomScanBg = GradientDrawable().apply {
+    private val bottomActionBg = GradientDrawable().apply {
         shape = GradientDrawable.RECTANGLE
         cornerRadius = 11f * density
         setColor(Color.argb(240, 17, 37, 51))
@@ -158,17 +160,25 @@ class FloatingBubbleView(
         handleContainer.addView(scanButton)
         handleContainer.addView(statusDot)
 
-        bottomScanBtn = TextView(context).apply {
+        bottomActionBtn = TextView(context).apply {
             text = "SCAN"
             textSize = 8.5f
+            isSingleLine = true
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(Color.parseColor("#38BDF8"))
             gravity = Gravity.CENTER
-            background = bottomScanBg
+            background = bottomActionBg
             elevation = 5f * density
-            visibility = if (showBottomScanPref) View.VISIBLE else View.GONE
+            visibility = if (BubbleSlotPlanner.hasBottomButton(bottomActionPref)) View.VISIBLE else View.GONE
             setOnClickListener {
-                onScanClicked()
+                when (bottomActionPref) {
+                    BubbleBottomAction.SCAN -> onScanClicked()
+                    BubbleBottomAction.PEEK -> onPeekToggled()
+                    BubbleBottomAction.AUTO -> onAutoToggled()
+                    BubbleBottomAction.EN -> onEnglishToggled()
+                    BubbleBottomAction.REC -> onFolderToggled()
+                    BubbleBottomAction.NONE -> Unit
+                }
             }
         }
 
@@ -193,12 +203,21 @@ class FloatingBubbleView(
         addView(peekBadge)
         addView(enBadge)
         addView(folderBadge)
-        addView(bottomScanBtn)
+        addView(bottomActionBtn)
         addView(handleContainer)
 
         setupDragAndTap()
         updateHandleDot()
+        syncBottomActionStyle()
         recomputeAndApplyLayout(notifyWindow = false)
+    }
+
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        if (ev.actionMasked == MotionEvent.ACTION_OUTSIDE) {
+            onOutsideScreenTapped()
+            return false
+        }
+        return super.dispatchTouchEvent(ev)
     }
 
     private fun createSatellitePill(
@@ -209,6 +228,7 @@ class FloatingBubbleView(
     ): TextView = TextView(context).apply {
         text = label
         textSize = 9.5f
+        isSingleLine = true
         typeface = Typeface.DEFAULT_BOLD
         setTextColor(textColor)
         gravity = Gravity.CENTER
@@ -218,10 +238,11 @@ class FloatingBubbleView(
         setOnClickListener { onClick() }
     }
 
+    private fun hasBottomButton(): Boolean = BubbleSlotPlanner.hasBottomButton(bottomActionPref)
     private fun centerDiameterPx(): Float = 44f * bubbleScale * density
-    private fun bottomScanWidthPx(): Float = if (showBottomScanPref) 42f * bubbleScale * density else 0f
-    private fun bottomScanHeightPx(): Float = if (showBottomScanPref) 18.5f * bubbleScale * density else 0f
-    private fun bottomScanGapPx(): Float = if (showBottomScanPref) 2.5f * bubbleScale * density else 0f
+    private fun bottomActionWidthPx(): Float = if (hasBottomButton()) 46f * bubbleScale * density else 0f
+    private fun bottomActionHeightPx(): Float = if (hasBottomButton()) 19f * bubbleScale * density else 0f
+    private fun bottomActionGapPx(): Float = if (hasBottomButton()) 2.5f * bubbleScale * density else 0f
     private fun satWidthPx(): Float = 45f * bubbleScale * density
     private fun satHeightPx(): Float = 24f * bubbleScale * density
     private fun orbitRadiusPx(): Float = 47f * bubbleScale * density
@@ -246,9 +267,9 @@ class FloatingBubbleView(
         expanded = false,
         marginPx = 8f * density,
         shadowPadPx = shadowPadPx(),
-        bottomScanWidthPx = bottomScanWidthPx(),
-        bottomScanHeightPx = bottomScanHeightPx(),
-        bottomScanGapPx = bottomScanGapPx()
+        bottomScanWidthPx = bottomActionWidthPx(),
+        bottomScanHeightPx = bottomActionHeightPx(),
+        bottomScanGapPx = bottomActionGapPx()
     )
 
     fun setScreenMetrics(widthPx: Int, heightPx: Int, statusBarPx: Int) {
@@ -275,20 +296,30 @@ class FloatingBubbleView(
     }
 
     private fun getActiveSatellites(): List<TextView> {
-        val list = ArrayList<TextView>(5)
-        if (!showBottomScanPref) list.add(quickScanBtn)
-        if (showAutoPref) list.add(autoBadge)
-        if (showPeekPref) list.add(peekBadge)
-        if (showEnPref) list.add(enBadge)
-        if (showFolderPref) list.add(folderBadge)
-        return list
+        val actions = BubbleSlotPlanner.resolveSatellites(
+            bottomAction = bottomActionPref,
+            showAuto = showAutoPref,
+            showPeek = showPeekPref,
+            showEn = showEnPref,
+            showFolder = showFolderPref
+        )
+        return actions.mapNotNull { action ->
+            when (action) {
+                BubbleBottomAction.SCAN -> quickScanBtn
+                BubbleBottomAction.AUTO -> autoBadge
+                BubbleBottomAction.PEEK -> peekBadge
+                BubbleBottomAction.EN -> enBadge
+                BubbleBottomAction.REC -> folderBadge
+                BubbleBottomAction.NONE -> null
+            }
+        }
     }
 
     private fun recomputeAndApplyLayout(notifyWindow: Boolean) {
         val centerDiameter = centerDiameterPx()
-        val bsW = bottomScanWidthPx()
-        val bsH = bottomScanHeightPx()
-        val bsGap = bottomScanGapPx()
+        val bsW = bottomActionWidthPx()
+        val bsH = bottomActionHeightPx()
+        val bsGap = bottomActionGapPx()
         val satW = satWidthPx()
         val satH = satHeightPx()
         val orbitRadius = orbitRadiusPx()
@@ -333,19 +364,19 @@ class FloatingBubbleView(
         handleContainer.layoutParams = cLp
 
         val bLoc = result.bottomScanLocal
-        if (showBottomScanPref && bLoc != null) {
+        if (hasBottomButton() && bLoc != null) {
             val bw = kotlin.math.round(bsW).toInt()
             val bh = kotlin.math.round(bsH).toInt()
-            val bLp = (bottomScanBtn.layoutParams as? LayoutParams) ?: LayoutParams(bw, bh)
+            val bLp = (bottomActionBtn.layoutParams as? LayoutParams) ?: LayoutParams(bw, bh)
             bLp.width = bw
             bLp.height = bh
             bLp.leftMargin = kotlin.math.round(bLoc.centerX - bsW * 0.5f).toInt()
             bLp.topMargin = kotlin.math.round(bLoc.centerY - bsH * 0.5f).toInt()
-            bottomScanBtn.layoutParams = bLp
-            bottomScanBtn.textSize = (8.8f * bubbleScale).coerceIn(7.2f, 11.5f)
-            bottomScanBtn.visibility = View.VISIBLE
+            bottomActionBtn.layoutParams = bLp
+            bottomActionBtn.textSize = (8.6f * bubbleScale).coerceIn(7.0f, 11.2f)
+            bottomActionBtn.visibility = View.VISIBLE
         } else {
-            bottomScanBtn.visibility = View.GONE
+            bottomActionBtn.visibility = View.GONE
         }
 
         val allSats = listOf(quickScanBtn, autoBadge, peekBadge, enBadge, folderBadge)
@@ -482,6 +513,77 @@ class FloatingBubbleView(
         }
     }
 
+    private fun syncBottomActionStyle() {
+        val strokePx = (1.1f * density).toInt()
+        when (bottomActionPref) {
+            BubbleBottomAction.SCAN -> {
+                bottomActionBtn.text = "SCAN"
+                if (isScanning) {
+                    bottomActionBg.setColor(Color.parseColor("#2A2110"))
+                    bottomActionBg.setStroke(strokePx, Color.parseColor("#FBBF24"))
+                    bottomActionBtn.setTextColor(Color.parseColor("#FBBF24"))
+                } else {
+                    bottomActionBg.setColor(Color.argb(240, 17, 37, 51))
+                    bottomActionBg.setStroke(strokePx, Color.parseColor("#38BDF8"))
+                    bottomActionBtn.setTextColor(Color.parseColor("#38BDF8"))
+                }
+            }
+            BubbleBottomAction.PEEK -> {
+                if (isPeekActive) {
+                    bottomActionBg.setColor(Color.parseColor("#2A2110"))
+                    bottomActionBg.setStroke(strokePx, Color.parseColor("#FBBF24"))
+                    bottomActionBtn.setTextColor(Color.parseColor("#FBBF24"))
+                    bottomActionBtn.text = "PEEK ●"
+                } else {
+                    bottomActionBg.setColor(Color.argb(238, 18, 21, 27))
+                    bottomActionBg.setStroke(strokePx, Color.parseColor("#64748B"))
+                    bottomActionBtn.setTextColor(Color.parseColor("#E2E8F0"))
+                    bottomActionBtn.text = "PEEK"
+                }
+            }
+            BubbleBottomAction.AUTO -> {
+                if (isAutoActive) {
+                    bottomActionBg.setColor(Color.parseColor("#0D2B22"))
+                    bottomActionBg.setStroke(strokePx, Color.parseColor("#34D399"))
+                    bottomActionBtn.setTextColor(Color.parseColor("#34D399"))
+                    bottomActionBtn.text = "AUTO ●"
+                } else {
+                    bottomActionBg.setColor(Color.argb(238, 18, 21, 27))
+                    bottomActionBg.setStroke(strokePx, Color.parseColor("#64748B"))
+                    bottomActionBtn.setTextColor(Color.parseColor("#E2E8F0"))
+                    bottomActionBtn.text = "AUTO"
+                }
+            }
+            BubbleBottomAction.EN -> {
+                if (isEnModeActive) {
+                    bottomActionBg.setColor(Color.parseColor("#23193E"))
+                    bottomActionBg.setStroke(strokePx, Color.parseColor("#A78BFA"))
+                    bottomActionBtn.setTextColor(Color.parseColor("#DDD6FE"))
+                    bottomActionBtn.text = "EN ●"
+                } else {
+                    bottomActionBg.setColor(Color.argb(238, 18, 21, 27))
+                    bottomActionBg.setStroke(strokePx, Color.parseColor("#64748B"))
+                    bottomActionBtn.setTextColor(Color.parseColor("#E2E8F0"))
+                    bottomActionBtn.text = "EN"
+                }
+            }
+            BubbleBottomAction.REC -> {
+                if (isRecActive) {
+                    bottomActionBg.setColor(Color.parseColor("#3B1522"))
+                    bottomActionBg.setStroke(strokePx, Color.parseColor("#FB7185"))
+                    bottomActionBtn.setTextColor(Color.parseColor("#FDA4AF"))
+                    bottomActionBtn.text = if (recCapturedCount > 0) "REC $recCapturedCount" else "REC ●"
+                } else {
+                    bottomActionBg.setColor(Color.argb(238, 18, 21, 27))
+                    bottomActionBg.setStroke(strokePx, Color.parseColor("#64748B"))
+                    bottomActionBtn.setTextColor(Color.parseColor("#E2E8F0"))
+                    bottomActionBtn.text = "REC"
+                }
+            }
+            BubbleBottomAction.NONE -> Unit
+        }
+    }
+
     fun setAppDimmed(dimmed: Boolean) {
         dimmedForInactiveApp = dimmed
         alpha = if (dimmed) 0.36f else 0.88f
@@ -492,15 +594,18 @@ class FloatingBubbleView(
         if (scanning) {
             handleBg.setStroke((2.0f * density).toInt(), Color.parseColor("#FBBF24"))
             scanButton.setTextColor(Color.parseColor("#FBBF24"))
-            bottomScanBtn.setTextColor(Color.parseColor("#FBBF24"))
+            quickScanBtn.setTextColor(Color.parseColor("#FBBF24"))
+            quickScanBg.setStroke((1.1f * density).toInt(), Color.parseColor("#FBBF24"))
         } else {
             handleBg.setStroke(
                 (1.4f * density).toInt(),
                 if (isEnModeActive) Color.parseColor("#A78BFA") else Color.parseColor("#38BDF8")
             )
             scanButton.setTextColor(Color.parseColor("#F3F5F8"))
-            bottomScanBtn.setTextColor(Color.parseColor("#38BDF8"))
+            quickScanBtn.setTextColor(Color.parseColor("#38BDF8"))
+            quickScanBg.setStroke((1.1f * density).toInt(), Color.parseColor("#38BDF8"))
         }
+        syncBottomActionStyle()
     }
 
     fun setAutoState(enabled: Boolean) {
@@ -517,6 +622,7 @@ class FloatingBubbleView(
             autoBadge.text = "AUTO"
         }
         updateHandleDot()
+        syncBottomActionStyle()
     }
 
     fun setPeekState(enabled: Boolean) {
@@ -533,6 +639,7 @@ class FloatingBubbleView(
             peekBadge.text = "PEEK"
         }
         updateHandleDot()
+        syncBottomActionStyle()
     }
 
     fun setEnglishModeState(enabled: Boolean) {
@@ -558,10 +665,12 @@ class FloatingBubbleView(
         }
         updateCenterLabelSize()
         updateHandleDot()
+        syncBottomActionStyle()
     }
 
     fun setRecordingFolderState(active: Boolean, capturedCount: Int = 0) {
         isRecActive = active
+        recCapturedCount = if (active) capturedCount else 0
         if (active) {
             folderBg.setColor(Color.parseColor("#3B1522"))
             folderBg.setStroke((1.1f * density).toInt(), Color.parseColor("#FB7185"))
@@ -574,23 +683,25 @@ class FloatingBubbleView(
             folderBadge.text = "REC"
         }
         updateHandleDot()
+        syncBottomActionStyle()
     }
 
     fun applyAppearancePrefs(
-        showScan: Boolean,
+        bottomAction: BubbleBottomAction,
         showAuto: Boolean,
         showPeek: Boolean,
         showEnglish: Boolean,
         scale: Float,
         showFolder: Boolean = OverlayPrefs.isShowFolderBadge(context)
     ) {
-        showBottomScanPref = showScan
+        bottomActionPref = bottomAction
         showAutoPref = showAuto
         showPeekPref = showPeek
         showEnPref = showEnglish
         showFolderPref = showFolder
         bubbleScale = scale.coerceIn(0.70f, 1.30f)
         updateCenterLabelSize()
+        syncBottomActionStyle()
         recomputeAndApplyLayout(notifyWindow = true)
     }
 }

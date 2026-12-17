@@ -13,8 +13,9 @@ import android.widget.TextView
 
 /**
  * Interactive 1:1 physical-scale Live Preview for the Floating Radial Bubble inside Settings.
- * Always renders over a dark game-backdrop box so users can tune exact bubble size and
- * toggle visibility of SCAN / AUTO / PEEK / EN buttons without leaving FuriLens.
+ * Always renders over a dark game-backdrop box so users can tune exact bubble size,
+ * pick which quick button stays pinned beneath the bubble, and toggle radial menu badges
+ * without leaving FuriLens.
  */
 class BubblePreviewView @JvmOverloads constructor(
     context: Context,
@@ -24,7 +25,7 @@ class BubblePreviewView @JvmOverloads constructor(
     private val density = context.resources.displayMetrics.density
 
     private var previewScale = OverlayPrefs.getBubbleScale(context)
-    private var showScan = OverlayPrefs.isShowScanPill(context)
+    private var bottomAction = OverlayPrefs.getBubbleBottomAction(context)
     private var showAuto = OverlayPrefs.isShowAutoBadge(context)
     private var showPeek = OverlayPrefs.isShowPeekBadge(context)
     private var showEn = OverlayPrefs.isShowEnglishBadge(context)
@@ -35,7 +36,8 @@ class BubblePreviewView @JvmOverloads constructor(
     private val handleContainer: FrameLayout
     private val scanLabel: TextView
     private val statusDot: View
-    private val bottomScanBtn: TextView
+    private val bottomActionBtn: TextView
+    private val bottomActionBg: GradientDrawable
     private val quickScanBtn: TextView
     private val autoBadge: TextView
     private val peekBadge: TextView
@@ -99,17 +101,20 @@ class BubblePreviewView @JvmOverloads constructor(
         handleContainer.addView(scanLabel)
         handleContainer.addView(statusDot)
 
-        bottomScanBtn = TextView(context).apply {
+        bottomActionBg = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = 11f * density
+            setColor(Color.argb(240, 17, 37, 51))
+            setStroke((1.1f * density).toInt(), Color.parseColor("#38BDF8"))
+        }
+
+        bottomActionBtn = TextView(context).apply {
             text = "SCAN"
+            isSingleLine = true
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(Color.parseColor("#38BDF8"))
             gravity = Gravity.CENTER
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                cornerRadius = 11f * density
-                setColor(Color.argb(240, 17, 37, 51))
-                setStroke((1.1f * density).toInt(), Color.parseColor("#38BDF8"))
-            }
+            background = bottomActionBg
         }
 
         quickScanBtn = makePill("Scan", "#38BDF8", "#112533", "#38BDF8")
@@ -124,7 +129,7 @@ class BubblePreviewView @JvmOverloads constructor(
         addView(peekBadge)
         addView(enBadge)
         addView(folderBadge)
-        addView(bottomScanBtn)
+        addView(bottomActionBtn)
         addView(handleContainer)
     }
 
@@ -132,6 +137,7 @@ class BubblePreviewView @JvmOverloads constructor(
     private fun makePill(label: String, textHex: String, fillHex: String, strokeHex: String): TextView =
         TextView(context).apply {
             text = label
+            isSingleLine = true
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(Color.parseColor(textHex))
             gravity = Gravity.CENTER
@@ -146,24 +152,65 @@ class BubblePreviewView @JvmOverloads constructor(
 
     fun updatePreview(
         scale: Float,
-        showScanPill: Boolean,
+        bottomButtonAction: BubbleBottomAction,
         showAutoBadge: Boolean,
         showPeekBadge: Boolean,
         showEnBadge: Boolean,
         showFolderBadge: Boolean = showFolder
     ) {
         previewScale = scale.coerceIn(0.70f, 1.30f)
-        showScan = showScanPill
+        bottomAction = bottomButtonAction
         showAuto = showAutoBadge
         showPeek = showPeekBadge
         showEn = showEnBadge
         showFolder = showFolderBadge
+        applyBottomActionPreviewStyle()
         layoutBubbleInBox()
+    }
+
+    private fun applyBottomActionPreviewStyle() {
+        val strokePx = (1.1f * density).toInt()
+        when (bottomAction) {
+            BubbleBottomAction.SCAN -> {
+                bottomActionBtn.text = "SCAN"
+                bottomActionBtn.setTextColor(Color.parseColor("#38BDF8"))
+                bottomActionBg.setColor(Color.argb(240, 17, 37, 51))
+                bottomActionBg.setStroke(strokePx, Color.parseColor("#38BDF8"))
+            }
+            BubbleBottomAction.PEEK -> {
+                bottomActionBtn.text = "PEEK"
+                bottomActionBtn.setTextColor(Color.parseColor("#FBBF24"))
+                bottomActionBg.setColor(Color.parseColor("#2A2110"))
+                bottomActionBg.setStroke(strokePx, Color.parseColor("#FBBF24"))
+            }
+            BubbleBottomAction.AUTO -> {
+                bottomActionBtn.text = "AUTO ●"
+                bottomActionBtn.setTextColor(Color.parseColor("#34D399"))
+                bottomActionBg.setColor(Color.parseColor("#0D2B22"))
+                bottomActionBg.setStroke(strokePx, Color.parseColor("#34D399"))
+            }
+            BubbleBottomAction.EN -> {
+                bottomActionBtn.text = "EN"
+                bottomActionBtn.setTextColor(Color.parseColor("#DDD6FE"))
+                bottomActionBg.setColor(Color.parseColor("#23193E"))
+                bottomActionBg.setStroke(strokePx, Color.parseColor("#A78BFA"))
+            }
+            BubbleBottomAction.REC -> {
+                bottomActionBtn.text = "REC ●"
+                bottomActionBtn.setTextColor(Color.parseColor("#FDA4AF"))
+                bottomActionBg.setColor(Color.parseColor("#3B1522"))
+                bottomActionBg.setStroke(strokePx, Color.parseColor("#FB7185"))
+            }
+            BubbleBottomAction.NONE -> Unit
+        }
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
-        post { layoutBubbleInBox() }
+        post {
+            applyBottomActionPreviewStyle()
+            layoutBubbleInBox()
+        }
     }
 
     private fun layoutBubbleInBox() {
@@ -171,20 +218,30 @@ class BubblePreviewView @JvmOverloads constructor(
         val boxH = height
         if (boxW <= 0 || boxH <= 0) return
 
+        val hasBottom = BubbleSlotPlanner.hasBottomButton(bottomAction)
         val centerDiameter = 44f * previewScale * density
-        val bsW = if (showScan) 42f * previewScale * density else 0f
-        val bsH = if (showScan) 18.5f * previewScale * density else 0f
-        val bsGap = if (showScan) 2.5f * previewScale * density else 0f
+        val bsW = if (hasBottom) 46f * previewScale * density else 0f
+        val bsH = if (hasBottom) 19f * previewScale * density else 0f
+        val bsGap = if (hasBottom) 2.5f * previewScale * density else 0f
         val satW = 45f * previewScale * density
         val satH = 24f * previewScale * density
         val orbitRadius = 47f * previewScale * density
 
-        val activeSats = ArrayList<TextView>(5).apply {
-            if (!showScan) add(quickScanBtn)
-            if (showAuto) add(autoBadge)
-            if (showPeek) add(peekBadge)
-            if (showEn) add(enBadge)
-            if (showFolder) add(folderBadge)
+        val activeSats = BubbleSlotPlanner.resolveSatellites(
+            bottomAction = bottomAction,
+            showAuto = showAuto,
+            showPeek = showPeek,
+            showEn = showEn,
+            showFolder = showFolder
+        ).mapNotNull { action ->
+            when (action) {
+                BubbleBottomAction.SCAN -> quickScanBtn
+                BubbleBottomAction.AUTO -> autoBadge
+                BubbleBottomAction.PEEK -> peekBadge
+                BubbleBottomAction.EN -> enBadge
+                BubbleBottomAction.REC -> folderBadge
+                BubbleBottomAction.NONE -> null
+            }
         }
 
         val anchorX = boxW * 0.5f
@@ -209,7 +266,7 @@ class BubblePreviewView @JvmOverloads constructor(
         )
 
         scanLabel.textSize = (16.5f * previewScale).coerceIn(13f, 21f)
-        statusDot.visibility = if (showAuto || showPeek || showEn || showFolder) View.VISIBLE else View.GONE
+        statusDot.visibility = if (showAuto || showPeek || showEn || showFolder || hasBottom) View.VISIBLE else View.GONE
 
         val cSize = kotlin.math.round(centerDiameter).toInt()
         handleContainer.layoutParams = (handleContainer.layoutParams as LayoutParams).apply {
@@ -220,19 +277,19 @@ class BubblePreviewView @JvmOverloads constructor(
         }
 
         val bLoc = result.bottomScanLocal
-        if (showScan && bLoc != null) {
+        if (hasBottom && bLoc != null) {
             val bw = kotlin.math.round(bsW).toInt()
             val bh = kotlin.math.round(bsH).toInt()
-            bottomScanBtn.textSize = (8.8f * previewScale).coerceIn(7.2f, 11.5f)
-            bottomScanBtn.layoutParams = (bottomScanBtn.layoutParams as LayoutParams).apply {
+            bottomActionBtn.textSize = (8.6f * previewScale).coerceIn(7.0f, 11.2f)
+            bottomActionBtn.layoutParams = (bottomActionBtn.layoutParams as LayoutParams).apply {
                 width = bw
                 height = bh
                 leftMargin = kotlin.math.round(result.windowLeft + bLoc.centerX - bsW * 0.5f).toInt()
                 topMargin = kotlin.math.round(result.windowTop + bLoc.centerY - bsH * 0.5f).toInt()
             }
-            bottomScanBtn.visibility = View.VISIBLE
+            bottomActionBtn.visibility = View.VISIBLE
         } else {
-            bottomScanBtn.visibility = View.GONE
+            bottomActionBtn.visibility = View.GONE
         }
 
         listOf(quickScanBtn, autoBadge, peekBadge, enBadge, folderBadge).forEach { it.visibility = View.GONE }
